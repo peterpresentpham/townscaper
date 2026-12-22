@@ -1,11 +1,14 @@
-const { Town, N, S, hash } = require('../src/core/town.ts');
+const { Town } = require('../src/core/town.ts');
+const { S, cellAt, hash } = require('../src/core/grid.ts');
+// The scenes number the cells of a 14 x 14 patch in the middle of the map, row by row.
+const patch = (n) => cellAt((n % 14) - 7, Math.floor(n / 14) - 7);
 const base = process.env.BENCH_URL || 'http://127.0.0.1:4173/';
 function scene(key, irregular = true) {
   const t = new Town();
   t.cells = t.cells.map(() => ({ t: 'water', rooms: [] }));
   t.irregular = irregular;
-  function tower(i, floors, tone) {
-    for (let f = 0; f < floors; f++) t.build(i, f, tone);
+  function tower(n, floors, tone) {
+    for (let f = 0; f < floors; f++) t.build(patch(n), f, tone);
   }
   switch (key) {
     case 'A':
@@ -16,7 +19,7 @@ function scene(key, irregular = true) {
       break;
     case 'tree':
       t.setBase(
-        t.cells.findIndex((_, i) => i > 80 && hash(i, 18) < 0.3),
+        t.cells.findIndex((_, i) => i > patch(80) && hash(i, 18) < 0.3),
         'road',
       );
       break;
@@ -34,7 +37,7 @@ function scene(key, irregular = true) {
         [120, 1],
       ])
         tower(i, floors, i % 5);
-      for (const i of [104, 105]) t.setBase(i, 'road');
+      for (const i of [104, 105]) t.setBase(patch(i), 'road');
       break;
     case 'empty':
       break;
@@ -46,17 +49,18 @@ function scene(key, irregular = true) {
         [104, 3, 4],
       ])
         tower(...args);
-      for (const i of [89, 91, 103, 106, 117, 118, 119, 120]) t.setBase(i, 'road');
+      for (const i of [89, 91, 103, 106, 117, 118, 119, 120]) t.setBase(patch(i), 'road');
       break;
     case 'C':
-      for (let z = 6; z < 8; z++) for (let x = 5; x < 9; x++) t.build(z * N + x, 2, x < 7 ? 0 : 3);
-      t.build(90, 3, 0);
+      for (let z = 6; z < 8; z++) for (let x = 5; x < 9; x++) t.build(cellAt(x - 7, z - 7), 2, x < 7 ? 0 : 3);
+      t.build(patch(90), 3, 0);
       break;
     case 'F':
       for (let z = 2; z < 12; z++)
         for (let x = 2; x < 12; x++) {
-          const i = z * N + x;
-          if (z % 4 && x % 3) tower(i, 1 + Math.floor(hash(i, 53) * 5), i % 8);
+          const n = z * 14 + x,
+            i = patch(n);
+          if (z % 4 && x % 3) tower(n, 1 + Math.floor(hash(n, 53) * 5), n % 8);
           else {
             t.setBase(i, 'road');
             if (!(z % 4) && x % 3 === 0) t.setBase(i, 'water');
@@ -101,4 +105,4 @@ async function view(p, pose) {
   await p.evaluate((args) => pho.bench.view(...args), pose);
   await settle(p);
 }
-module.exports = { scene, front, settle, open, view };
+module.exports = { patch, scene, front, settle, open, view };

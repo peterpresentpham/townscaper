@@ -31,6 +31,7 @@ export interface AddOptions {
   glow?: boolean; // phát sáng (đèn, cửa sổ)
   tint?: Tint; // chỉnh màu theo từng đỉnh
   matrix?: THREE.Matrix4; // thay cho p/r/s
+  courses?: Vec3; // [eave, ridge, rows]: shared tile rows for every slope of a roof
 }
 
 export function rng(a: number): () => number {
@@ -54,7 +55,7 @@ export class Kit {
 
   constructor(
     private readonly seed = 1,
-    private readonly warp?: Warp,
+    private warp?: Warp,
   ) {
     this.r = rng(seed);
   }
@@ -69,6 +70,18 @@ export class Kit {
     fn();
     this.m = old;
   }
+  get height() {
+    return this.m.elements[13];
+  }
+  // Draw in the rigid axes of one wall, so windows and trim keep their true size.
+  on(place: Warp, y: number, fn: () => void): void {
+    const { m, warp } = this;
+    this.m = new THREE.Matrix4().makeTranslation(0, y, 0);
+    this.warp = place;
+    fn();
+    this.m = m;
+    this.warp = warp;
+  }
   add(
     geo: THREE.BufferGeometry,
     color: string,
@@ -82,6 +95,7 @@ export class Kit {
       water = false,
       tint,
       matrix,
+      courses,
     }: AddOptions = {},
   ): void {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -109,7 +123,10 @@ export class Kit {
       // Normalize courses per roof, including the sloped halves at junctions.
       let eave = Infinity,
         ridge = -Infinity;
-      if (surface === Surface.Tile) {
+      if (courses) {
+        eave = courses[0] + this.m.elements[13];
+        ridge = courses[1] + this.m.elements[13];
+      } else if (surface === Surface.Tile) {
         for (let i = 0; i < pos.count; i++) {
           eave = Math.min(eave, pos.getY(i));
           ridge = Math.max(ridge, pos.getY(i));
@@ -130,7 +147,8 @@ export class Kit {
             z = pos.getZ(v);
           let u = alongX || surface === Surface.Paving ? x : z;
           let height = surface === Surface.Paving ? z : pos.getY(v);
-          if (surface === Surface.Tile) height = (6 * (height - eave)) / Math.max(0.001, ridge - eave);
+          if (surface === Surface.Tile)
+            height = ((courses?.[2] ?? 6) * (height - eave)) / Math.max(0.001, ridge - eave);
           // Offset by whole tile widths to vary pigments without moving seams.
           if (surface === Surface.Tile || surface === Surface.Lime) u += (this.seed % 47) * 3.2;
           pattern.set([u, height, surface], v * 3);

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { Kit, type Materials, type Warp } from '../render/kit';
+import { Kit, type Materials } from '../render/kit';
 import type { FaceLayout, Opening } from './facadeLayout';
-import { S } from '../core/town';
 
 type Anchor = {
   face: FaceLayout;
@@ -47,15 +46,11 @@ function trim(k: Kit, o: Opening, ratio: number) {
 export class FacadeDetail {
   private anchors: Anchor[] = [];
   mesh?: THREE.Mesh;
-  constructor(
-    private warp: Warp,
-    private ratio: number,
-  ) {}
+  constructor(private ratio: number) {}
   add(face: FaceLayout, y: number) {
-    const a = (face.d * Math.PI) / 2;
     for (const opening of face.openings) {
       const point = (u: number) => {
-        const [x, z] = this.warp(Math.cos(a) * u + (Math.sin(a) * S) / 2, (Math.cos(a) * S) / 2 - Math.sin(a) * u);
+        const [x, z] = face.frame.place(u, 0);
         return new THREE.Vector3(x, y + opening.y + opening.height / 2, z);
       };
       this.anchors.push({
@@ -88,12 +83,14 @@ export class FacadeDetail {
     return false;
   }
   make(mats: Materials) {
-    const k = new Kit(41, this.warp);
+    const k = new Kit(41);
     for (const { face, opening: o, y } of this.anchors) {
-      k.at([0, y, 0], (face.d * Math.PI) / 2, () => {
-        k.at([o.x, o.y, S / 2], 0, () => k.stamp(hardwareFor(o, this.ratio)));
+      k.on(face.frame.place, y, () => {
+        k.at([o.x, o.y, 0], 0, () => k.stamp(hardwareFor(o, this.ratio)));
         if (face.accent === o && face.balcony) {
-          for (let j = -4; j <= 4; j++) k.box(0.05, 0.041, 0.05, [j * 0.2925, 0.744, S / 2 + 0.43], '#ad7647');
+          const middle = (face.from + face.to) / 2;
+          for (let j = -4; j <= 4; j++)
+            k.box(0.05, 0.041, 0.05, [middle + (j * face.balconyWidth) / 8, 0.744, 0.43], '#ad7647');
         }
       });
     }

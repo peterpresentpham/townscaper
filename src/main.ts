@@ -4,6 +4,7 @@ import { birdwatch } from './birds/birdwatch';
 import { createFlock } from './birds/flock';
 import { createSky } from './environment/sky';
 import { navigation } from './ui/navigation';
+import { cameraRig, seaEye, type DragMode } from './ui/cameraRig';
 import { Foliage } from './environment/garden';
 import { shadowFocus } from './render/shadowFocus';
 import { createPiers } from './building/piers';
@@ -16,8 +17,16 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FEATURE_COUNT, buildCell, floorY, type Feature } from './building/cells';
 import { Kit, makeMaterials } from './render/kit';
 import { C } from './building/pieces';
-import { pluck, sound } from './ui/sound';
-import { N, S, Town, cellX, cellZ, type Tool } from './core/town';
+import { pluck, rainfall, sound, thunder } from './ui/sound';
+import { weatherButton } from './ui/weatherButton';
+import { createDaylight } from './environment/daylight';
+import { createWeather, CHOICES } from './environment/weather';
+import { createLighting, type Air } from './environment/lighting';
+import { createPrecipitation } from './environment/precipitation';
+import { MAX_FLOORS } from './core/config';
+import { CELLS, S, cellAt, cellX, cellZ } from './core/grid';
+import { Town, type Tool } from './core/town';
+import { createBoundary } from './render/boundary';
 
 function $<T extends HTMLElement = HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -32,9 +41,7 @@ const facadeDepth = facadeTest === 'legacy' ? 0 : facadeTest === 'shallow' ? 0.0
 const KEY = 'vinh-may',
   town = new Town();
 let tool: Tool = 'house',
-  color = 0,
-  night = new URLSearchParams(location.search).has('night') ? 1 : 0,
-  nightNow = night;
+  color = 0;
 
 // ---------- Cảnh ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true }),
@@ -52,11 +59,10 @@ const profiler = profiling ? createProfiler(renderer) : undefined;
 let step = 0,
   spin = 0;
 const controls = new OrbitControls(camera, canvas);
-Object.assign(controls, { enableDamping: true, maxPolarAngle: Math.PI / 2, minDistance: 11, maxDistance: 135 });
+Object.assign(controls, { enableDamping: true, maxPolarAngle: Math.PI / 2, minDistance: 7, maxDistance: 135 });
 const mats = makeMaterials(),
   sun = new THREE.DirectionalLight(),
   sky = new THREE.HemisphereLight();
-sun.position.set(-34, 38, 13);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.radius = 2.5;
@@ -69,8 +75,6 @@ const sea = createSea(renderer, scene, camera);
 const atmosphere = createSky(scene, camera);
 const harbor = createHarbor(scene, mats);
 const flock = createFlock(scene);
-let sunset = new URLSearchParams(location.search).has('sunset') && !night;
-$('sunset').ariaPressed = String(sunset);
 let ultra = true;
 try {
   ultra = localStorage.getItem('bay-ultra') !== 'off';
@@ -83,7 +87,6 @@ $('ultra').onclick = () => {
     localStorage.setItem('bay-ultra', ultra ? 'on' : 'off');
   } catch {}
   resize();
-  applyNight();
   renderer.shadowMap.needsUpdate = true;
   toast(ultra ? 'Đồ hoạ Ultra' : 'Đồ hoạ tiêu chuẩn');
 };
@@ -101,19 +104,58 @@ const fog = (scene.fog = new THREE.Fog(bg, 70, 160));
 const lights = Array.from({ length: 8 }, () => new THREE.PointLight('#ff9a45', 0, 9, 1.6));
 scene.add(sun, sky, ...lights);
 
-const mix = (c: THREE.Color, day: string, dark: string) => c.set(day).lerp(new THREE.Color(dark), nightNow);
-const num = (day: number, dark: number) => day + (dark - day) * nightNow;
-function applyNight(): void {
-  mix(bg, '#bde6ed', '#1d2a44');
-  fog.color.copy(bg);
-  mix(sun.color, sunset ? '#ffba79' : '#fff1d9', '#8ea8e0');
-  sun.intensity = num(ultra ? 3.95 : 3.4, 1.5);
-  mix(sky.color, sunset ? '#c5b2ed' : '#cae4ff', '#5a6da8');
-  mix(sky.groundColor, sunset ? '#ed997b' : '#ccc4dc', '#3a2a2a');
-  sky.intensity = num(ultra ? 1.57 : 1.74, 2);
-  mats.solid.userData.lamplight.value = num(sunset ? 1.35 : 0, ultra ? 3.4 : 1.7);
-  mats.glow.color.setScalar(num(sunset ? 1.75 : 0.24, ultra ? 3.4 : 1.7));
-  for (const l of lights) l.intensity = num(sunset ? 2 : 0, 5);
+const query = new URLSearchParams(location.search);
+let savedHour = NaN;
+try {
+  savedHour = parseFloat(localStorage.getItem('bay-hour') ?? '');
+} catch {}
+// The day always runs in the game. Test pages stand still at the time they ask for.
+const testHour = sample && query.has('hour') ? Number(query.get('hour')) : undefined;
+const startMode = !sample ? 'auto' : query.has('night') ? 'night' : query.has('sunset') ? 'dusk' : 'day';
+// Carry on from where the last visit stopped, so a reload does not turn night back into morning.
+const startHour = !sample && savedHour >= 0 && savedHour < 24 ? savedHour : undefined;
+const daylight = createDaylight(testHour === undefined ? startMode : 'auto', testHour ?? startHour);
+const testWeather = CHOICES.find((c) => c === query.get('weather'));
+const weather = createWeather(sample ? (testWeather ?? 'clear') : 'auto', thunder);
+const air: Air = { day: daylight.now, weather: weather.now, haze: new THREE.Color(), fog };
+/** Fog distances in clear weather. */
+const clearFog = { near: 70, far: 160 };
+const applyLight = createLighting({ sun, sky, lamps: lights, mats, fog, background: bg }, air);
+const precipitation = createPrecipitation(scene);
+const buffer = new THREE.Vector2(),
+  viewed = new THREE.Vector3();
+/** The shadows are redrawn each time the sun has moved this far. */
+const SHADOW_STEP = THREE.MathUtils.degToRad(0.15);
+/** While walking or watching birds, the weather is centred this far ahead. */
+const WALK_FOCUS = 14;
+const shadowDir = new THREE.Vector3();
+/** Distance of the light from a flat town. */
+const SUN_DIST = Math.hypot(34, 38, 13);
+let townTop = 2,
+  spread = 0;
+/** Towns wider than this need the light, the fog and the zoom to reach further. */
+const USUAL_RADIUS = 32;
+function placeSun(): void {
+  shadowDir.copy(air.day.light);
+  sun.position.copy(shadowDir).setLength(SUN_DIST + townTop + 1.5 * spread);
+  shadows.rebuild(
+    views.map((v) => v.group),
+    townTop + 2,
+  );
+  renderer.shadowMap.needsUpdate = true;
+}
+function updateSky(dt: number, passed = 0, instant = false): void {
+  daylight.update(dt, testHour === undefined ? passed : 0, instant);
+  weather.update(dt, instant);
+  if (air.day.light.angleTo(shadowDir) > SHADOW_STEP) placeSun();
+  const roaming = nav.free || watch.active;
+  if (roaming) camera.getWorldDirection(viewed).multiplyScalar(WALK_FOCUS).add(camera.position);
+  else viewed.copy(controls.target);
+  const distance = viewed.distanceTo(camera.position);
+  applyLight(ultra, clearFog, distance);
+  renderer.getDrawingBufferSize(buffer);
+  precipitation.update(air.weather, elapsed, viewed, distance, camera.aspect, buffer, air.day.night);
+  rainfall(air.weather.rain);
 }
 
 // ---------- Dựng từng ô ----------
@@ -162,7 +204,7 @@ function buildView(i: number): void {
   let ridge: THREE.Vector3 | undefined;
   const warp = town.warpOf(i),
     kit = new Kit(i * 31 + 7, warp),
-    detail = facadeDepth && town.cells[i].rooms.length ? new FacadeDetail(warp, facadeDepth) : undefined,
+    detail = facadeDepth && town.cells[i].rooms.length ? new FacadeDetail(facadeDepth) : undefined,
     features = buildCell(
       kit,
       town,
@@ -176,7 +218,8 @@ function buildView(i: number): void {
     ),
     group = kit.build(mats),
     proxies: Proxy[] = [];
-  scene.add(group);
+  // Most of the map is open sea: keep those empty groups out of the scene.
+  if (group.children.length) scene.add(group);
   const add = (g: THREE.BufferGeometry, f: number, roof = false) =>
     proxies.push({ mesh: new THREE.Mesh(g), i, f, roof });
   const base = town.cells[i].t === 'water' ? waterline : 0;
@@ -205,7 +248,7 @@ function sync(announce = false): void {
   // chỉ dựng lại ô đã đổi và các ô chịu ảnh hưởng (mái nhìn xa 2 ô)
   const dirty = new Set<number>(),
     before = new Set(views.flatMap((v) => v.features));
-  for (let i = 0; i < N * N; i++) {
+  for (let i = 0; i < CELLS; i++) {
     if (shown[i] === keyOf(i)) continue;
     for (const group of town.grid[i].corners) for (const n of group) dirty.add(n);
   }
@@ -216,6 +259,10 @@ function sync(announce = false): void {
   const walls = views.flatMap((v) => v.proxies.filter((p) => p.f >= 0).map((p) => p.mesh));
   nav.setWalls(walls);
   watch.setWalls(walls);
+  rig.setSolids(
+    walls,
+    views.flatMap((v) => v.proxies.filter((p) => p.f < 0).map((p) => p.mesh)),
+  );
   rebuildPiers(town);
   shown = town.cells.map((_, i) => keyOf(i));
   const found = new Set(views.flatMap((v) => v.features));
@@ -236,28 +283,27 @@ function sync(announce = false): void {
   placeLights();
   profiler?.synced(syncStart, built);
 }
-const SUN = new THREE.Vector3(-34, 38, 13),
-  SUN_DIST = SUN.length();
 let framingLimit = 135;
 function fitHeight(): void {
   // vùng đổ bóng, sương và tầm zoom nới theo ngôi nhà cao nhất
   const h = Math.max(0, ...town.cells.map((_, i) => topOf(i))) + 2,
     cam = sun.shadow.camera;
-  sun.position.copy(SUN);
-  if (sunset) sun.position.set(8, 19, -38);
-  sun.position.setLength(SUN_DIST + h);
-  shadows.rebuild(
-    views.map((v) => v.group),
-    h + 2,
-  );
-  cam.far = 100 + h * 2;
+  rig.setTop(h);
+  townTop = h;
+  let radius = 0;
+  town.cells.forEach((cell, i) => {
+    if (cell.t !== 'water' || cell.rooms.length) radius = Math.max(radius, Math.hypot(...center(i)) + S);
+  });
+  spread = Math.max(0, radius - USUAL_RADIUS);
+  placeSun();
+  cam.far = 100 + h * 2 + 3 * spread;
   cam.updateProjectionMatrix();
   // A temporary extra floor must not permanently move the depth planes after undo.
-  const range = Math.max(framingLimit, 135 + h * 2);
+  const range = Math.max(framingLimit, 135 + h * 2 + 3 * spread);
   controls.maxDistance = Math.max(controls.maxDistance, range);
-  fog.near = range + h;
-  fog.far = fog.near + 90;
-  camera.far = fog.far + 180 + h * 6;
+  clearFog.near = range + h + 2 * spread;
+  clearFog.far = clearFog.near + 90;
+  camera.far = clearFog.far + 180 + h * 6;
   camera.updateProjectionMatrix();
 }
 let lift = 0;
@@ -265,7 +311,8 @@ function follow(i: number, f: number): void {
   // xây gần mép trên màn hình thì camera tự nâng lên một tầng
   const [x, z] = center(i),
     y = floorY(f + 1) + 1.2;
-  if (new THREE.Vector3(x, y, z).project(camera).y > 0.6) lift += floorY(f + 1) - floorY(f);
+  if (new THREE.Vector3(x, y, z).project(camera).y > 0.6)
+    lift = Math.max(0, Math.min(lift + floorY(f + 1) - floorY(f), y - controls.target.y));
 }
 const lightFocus = new THREE.Vector3(Infinity, 0, 0);
 function placeLights(): void {
@@ -287,6 +334,7 @@ function save(): void {
   }
   $<HTMLButtonElement>('undo').disabled = !town.canUndo;
   $<HTMLButtonElement>('redo').disabled = !town.canRedo;
+  $<HTMLButtonElement>('clear').disabled = town.isEmpty;
 }
 
 // ---------- Hiệu ứng ----------
@@ -301,6 +349,7 @@ function puff(i: number, y: number): void {
       m = new THREE.Mesh(dustGeo, dustMat);
     m.position.set(x, y + 0.15, z);
     scene.add(m);
+    // eslint-disable-next-line no-restricted-properties -- dust is a passing effect, not part of the town
     dust.push({ m, v: new THREE.Vector3(Math.cos(a) * 1.6, 1 + Math.random(), Math.sin(a) * 1.6), t: 0 });
   }
 }
@@ -314,6 +363,7 @@ function toast(text: string): void {
 }
 
 // ---------- Trỏ và bấm ----------
+const seaPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -waterline);
 const ray = new THREE.Raycaster(),
   ptr = new THREE.Vector2();
 const cursor = new THREE.LineSegments(
@@ -329,6 +379,7 @@ fill.renderOrder = 2;
 cursor.frustumCulled = fill.frustumCulled = false;
 cursor.visible = fill.visible = false;
 scene.add(cursor, fill);
+const boundary = createBoundary(scene);
 
 type Face = 0 | 1 | 2 | 3 | 'top' | 'bottom';
 interface Hit {
@@ -367,9 +418,10 @@ function hover(h: Hit | null): void {
   if (h && tool === 'house') {
     at = target(h);
     const c = town.cells[at.i];
-    if (!c || at.f < 0 || town.has(at.i, at.f) || (at.f === 0 && c.t === 'bridge')) at = null;
+    if (!c || at.f < 0 || at.f >= MAX_FLOORS || town.has(at.i, at.f) || (at.f === 0 && c.t === 'bridge')) at = null;
   }
   cursor.visible = fill.visible = !!at;
+  boundary.show(town, h ? h.i : -1);
   if (!at) return;
   const y = town.cells[at.i].t === 'water' ? waterline : 0;
   const g = at.f < 0 ? warpedBox(at.i, y + 0.04, y + 0.12) : warpedBox(at.i, floorY(at.f) + 0.03, floorY(at.f + 1), 1);
@@ -422,7 +474,7 @@ function paintTo(from: number, to: number): void {
   town.path(from, to).forEach(paint);
 }
 const painting = () => tool === 'road' || tool === 'water';
-let down: { x: number; y: number; button: number; moved: boolean; last: number } | null = null;
+let down: { x: number; y: number; button: number; moved: boolean; last: number; before: string } | null = null;
 const touches = new Set<number>();
 const nav = navigation(
   camera,
@@ -453,6 +505,25 @@ const nav = navigation(
   },
 );
 const watch = birdwatch(flock, camera, controls, toast);
+const rig = cameraRig(
+  camera,
+  controls,
+  canvas,
+  (e) => {
+    // Bridges and arches have no building volume, so look at the drawn walls too.
+    const block = trace(e)?.hit;
+    const shape = ray.intersectObjects(
+      views.flatMap((v) => v.group.children.filter((m) => !(m instanceof Foliage))),
+      false,
+    )[0];
+    const hit = shape && (!block || shape.distance < block.distance) ? shape : block;
+    const point = hit?.point ?? ray.ray.intersectPlane(seaPlane, new THREE.Vector3());
+    if (!point) return null;
+    return { point, wall: Math.abs(hit?.face?.normal.y ?? 1) < 0.5, solid: point.y > seaEye };
+  },
+  () => !nav.free && !watch.active,
+  painting,
+);
 function toggleWatch() {
   if (watch.active) {
     watch.exit();
@@ -477,11 +548,23 @@ canvas.addEventListener('pointerdown', (e) => {
   if (nav.free) return;
   touches.add(e.pointerId);
   if (touches.size > 1) {
-    if (down && painting() && !watch.active) finish();
+    if (down && painting() && !watch.active) {
+      // The first finger of a two-finger drag has already painted a cell: take it back.
+      const slip = !down.moved && town.encode() !== down.before;
+      finish();
+      if (slip) travel(town.undo());
+    }
     down = null;
     return;
   }
-  down = { x: e.clientX, y: e.clientY, button: e.shiftKey && e.button === 0 ? 1 : e.button, moved: false, last: -1 };
+  down = {
+    x: e.clientX,
+    y: e.clientY,
+    button: e.shiftKey && e.button === 0 ? 1 : e.button,
+    moved: false,
+    last: -1,
+    before: town.encode(),
+  };
   if (!watch.active && down.button === 0 && painting()) {
     down.last = pick(e)?.i ?? -1;
     if (down.last >= 0) paint(down.last);
@@ -550,11 +633,22 @@ function setTool(t: Tool): void {
   tool = t;
   for (const x of TOOLS) $(x).ariaPressed = String(x === t);
   $('colors').hidden = t !== 'house';
-  const p = painting(); // khi vẽ đường/kênh: kéo trái để vẽ, kéo phải để xoay
-  controls.mouseButtons.LEFT = p ? null : THREE.MOUSE.ROTATE;
-  controls.mouseButtons.RIGHT = p ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
-  controls.touches.ONE = p ? null : THREE.TOUCH.ROTATE;
+  rig.setTouches();
 }
+const DRAG_KEY = 'bay-drag';
+function setDrag(mode: DragMode, announce = true): void {
+  rig.setMode(mode);
+  $('turn').ariaPressed = String(mode === 'turn');
+  $('move').ariaPressed = String(mode === 'move');
+  document.body.classList.toggle('moving', mode === 'move');
+  if (!announce) return;
+  try {
+    localStorage.setItem(DRAG_KEY, mode);
+  } catch {}
+  toast(mode === 'turn' ? 'Kéo để xoay góc nhìn' : 'Kéo để dời sang chỗ khác');
+}
+$('turn').onclick = () => setDrag('turn');
+$('move').onclick = () => setDrag('move');
 const NAMES = [
   'San hô',
   'Vàng nắng',
@@ -594,29 +688,14 @@ const travel = (ok: boolean) => {
 $('undo').onclick = () => travel(town.undo());
 $('redo').onclick = () => travel(town.redo());
 $('clear').onclick = () => {
-  town.cells = town.cells.map(() => ({ t: 'water', rooms: [] }));
-  town.commit();
+  town.clear();
   sync();
   save();
-  toast('Đã dọn vịnh. Bấm Hoàn tác nếu muốn lấy lại phố cũ');
+  // The camera may be far out or close to a house that is gone. Start again from the middle.
+  frameTown();
+  toast('Đã xoá trắng. Bấm Hoàn tác nếu muốn lấy lại phố cũ');
 };
-function setSunset(enabled: boolean) {
-  sunset = enabled;
-  $('sunset').ariaPressed = String(sunset);
-  fitHeight();
-  applyNight();
-  renderer.shadowMap.needsUpdate = true;
-}
-$('sunset').onclick = () => {
-  night = 0;
-  $('night').ariaPressed = 'false';
-  setSunset(!sunset);
-};
-$('night').onclick = () => {
-  if (sunset) setSunset(false);
-  night = night ? 0 : 1;
-  $('night').ariaPressed = String(!!night);
-};
+weatherButton($('weather'), weather);
 $('sound').onclick = () => {
   sound.on = !sound.on;
   $('sound').ariaPressed = String(sound.on);
@@ -656,6 +735,8 @@ addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     travel(e.shiftKey ? town.redo() : town.undo());
+  } else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.code === 'KeyR') {
+    if (!e.repeat) setDrag(rig.mode === 'turn' ? 'move' : 'turn');
   } else if (!e.metaKey && !e.ctrlKey && TOOLS[+e.key - 1]) setTool(TOOLS[+e.key - 1]);
 });
 addEventListener('hashchange', () => {
@@ -690,19 +771,21 @@ try {
 } catch {
   /* không có lưu trữ */
 }
-if (!town.load(location.hash.slice(1)) && !(stored && town.load(stored))) town.starter();
-resize();
-const seaEye = waterline + 0.65;
-function orbitLimit() {
-  const cosine = (seaEye - controls.target.y) / controls.getDistance();
-  controls.maxPolarAngle = Math.min(Math.PI * 0.61, Math.acos(THREE.MathUtils.clamp(cosine, -1, 1)));
+if (!town.load(location.hash.slice(1)) && !(stored && town.load(stored))) {
+  town.starter();
+  try {
+    // A smaller VITE_MAP_SIZE can leave the saved town without room. Put it aside instead of writing over it.
+    if (stored) localStorage.setItem(KEY + '-truoc', stored);
+  } catch {}
 }
+resize();
 function frameTown() {
   frameView(false);
 }
 function frameView(coast: boolean) {
   watch.exit();
   nav.setFree(false);
+  rig.restore();
   const azimuth = controls.getAzimuthalAngle();
   const corners: THREE.Vector3[] = [];
   lift = 0;
@@ -734,6 +817,8 @@ function frameView(coast: boolean) {
     (Math.max(span.x + 0.4 * span.z, 15) * 2.95) / camera.aspect,
     (span.z * 0.58 + span.y * 0.84) * 3.45,
   );
+  // The near corner of a wide town spreads out of the picture, so step back further.
+  distance += 1.3 * Math.max(0, Math.max(span.x, span.z) / 2 - USUAL_RADIUS);
   if (coast) {
     // Fit the skyline along the current bearing, leaving space for its reflection.
     const back = new THREE.Vector3(Math.sin(azimuth), 0, Math.cos(azimuth));
@@ -768,7 +853,7 @@ function frameView(coast: boolean) {
   }
   framingLimit = Math.max(135, distance * 1.3);
   fitHeight();
-  orbitLimit();
+  rig.limitOrbit();
   controls.saveState();
   controls.reset();
   camera.updateMatrixWorld();
@@ -787,26 +872,29 @@ $('grid').onclick = () => {
 };
 setTool('house');
 setColor(0);
-$('night').ariaPressed = String(!!night);
+let savedDrag: string | null = null;
+try {
+  savedDrag = localStorage.getItem(DRAG_KEY);
+} catch {}
+setDrag(savedDrag === 'move' ? 'move' : 'turn', false);
 $('sound').ariaPressed = 'true';
 const t0 = performance.now();
 sync();
 save();
-applyNight();
+updateSky(0, 0, true);
 const bootMs = performance.now() - t0;
 
-let prev = performance.now();
+let prev = performance.now(),
+  shownSecond = -1;
 renderer.setAnimationLoop((now) => {
   profiler?.begin(now);
-  const dt = step || Math.min(0.05, (now - prev) / 1000);
+  // The first frame can carry a time from before the game finished loading.
+  const dt = step || THREE.MathUtils.clamp((now - prev) / 1000, 0, 0.05);
   const advancing = motion || step > 0;
+  const passed = advancing ? step || Math.max(0, (now - prev) / 1000) : 0;
   step = 0;
   if (spin) controls.rotateLeft(spin * dt);
   prev = now;
-  if (nightNow !== night) {
-    nightNow = night > nightNow ? Math.min(night, nightNow + dt * 1.2) : Math.max(night, nightNow - dt * 1.2);
-    applyNight();
-  }
   for (const [i, p] of pops) {
     // nhà nảy lên khi đặt
     p.t += dt / 0.45;
@@ -839,19 +927,17 @@ renderer.setAnimationLoop((now) => {
   }
 
   const birdsAt = profiler ? performance.now() : 0;
-  flock.animate(advancing ? dt : 0, nightNow, camera);
+  // Gulls look for a roof at night, and in a storm.
+  flock.animate(advancing ? dt : 0, Math.max(air.day.night, 0.7 * air.weather.storm), camera);
   profiler?.elapsed('birdsMs', birdsAt);
   if (watch.active) watch.follow(advancing);
   else {
     if (!nav.free) {
-      // Keep orbiting around the chosen point, right down to the water.
-      orbitLimit();
+      rig.restore();
+      rig.limitOrbit();
     }
     nav.update(dt);
-    if (!nav.free && camera.position.y < seaEye) {
-      controls.target.y += seaEye - camera.position.y;
-      camera.position.y = seaEye;
-    }
+    if (!nav.free) rig.settle(dt);
   }
   if (lightFocus.distanceToSquared(nav.free ? camera.position : controls.target) > 1) placeLights();
   const plantsAt = profiler ? performance.now() : 0;
@@ -868,9 +954,19 @@ renderer.setAnimationLoop((now) => {
   details.update(camera, views, mats, innerWidth, innerHeight);
   profiler?.elapsed('facadeMs', detailAt);
   renderer.info.reset();
-  const visible = cursor.visible && !document.body.classList.contains('photo');
-  cursor.visible = fill.visible = false;
+  const shown = !document.body.classList.contains('photo');
+  const visible = cursor.visible && shown,
+    edge = boundary.line.visible && shown;
+  cursor.visible = fill.visible = boundary.line.visible = false;
   if (advancing) elapsed += dt;
+  // With motion off the sky stands still, but a new choice still shows at once.
+  updateSky(advancing ? dt : 0, passed, !advancing);
+  if (Math.floor(elapsed) !== shownSecond) {
+    shownSecond = Math.floor(elapsed);
+    try {
+      if (!sample) localStorage.setItem('bay-hour', daylight.hour.toFixed(2));
+    } catch {}
+  }
   mats.solid.userData.wind.value = elapsed;
   harbor.animate(elapsed);
   const refresh = elapsed - lastEcho > 0.12;
@@ -879,16 +975,20 @@ renderer.setAnimationLoop((now) => {
   atmosphere.mesh.visible = false;
   const shadow = renderer.shadowMap.needsUpdate;
   profiler?.mark('mirror');
-  sea.draw(elapsed * 1000, nightNow, sunset, refresh || pops.size > 0 || renderer.shadowMap.needsUpdate);
+  precipitation.show(false);
+  sea.draw(elapsed * 1000, air, refresh || pops.size > 0 || renderer.shadowMap.needsUpdate);
   profiler?.mark('main');
   atmosphere.mesh.visible = true;
-  atmosphere.update(elapsed, nightNow, sunset);
+  atmosphere.update(elapsed, air);
+  precipitation.show(true);
   cursor.visible = fill.visible = visible;
-  draw(scene, ultra, nightNow, profiler?.mark);
+  boundary.line.visible = edge;
+  draw(scene, ultra, air.day.night, fog, air.weather.mist, profiler?.mark);
   profiler?.end(shadow);
 });
 
 function setTestView(eye: number[], target: number[], fov = 23) {
+  rig.release();
   controls.minDistance = 0.3;
   controls.target.fromArray(target);
   camera.position.fromArray(eye);
@@ -931,8 +1031,10 @@ if (debug)
           fov: camera.fov,
           near: camera.near,
           elapsed,
-          nightNow,
-          sunset,
+          nightNow: air.day.night,
+          sunset: daylight.mode === 'dusk',
+          hour: daylight.hour,
+          weather: { kind: weather.kind, ...weather.now },
           ultra,
           dpr: devicePixelRatio,
           viewport: [innerWidth, innerHeight],
@@ -953,7 +1055,7 @@ if (debug)
       },
       // cho kiểm thử tự động
       project: (x: number, z: number, y: number, dx = 0, dz = 0) => {
-        const [a, b] = town.warpOf(z * N + x)(dx * S, dz * S),
+        const [a, b] = town.warpOf(cellAt(x, z))(dx * S, dz * S),
           v = new THREE.Vector3(a, y, b).project(camera);
         return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
       },
@@ -961,7 +1063,7 @@ if (debug)
         const h = pick({ clientX: x, clientY: y });
         return h && { x: cellX(h.i), z: cellZ(h.i), f: h.f, face: h.face };
       },
-      cell: (x: number, z: number) => town.cells[z * N + x],
+      cell: (x: number, z: number) => town.cells[cellAt(x, z)],
       features: () => [...new Set(views.flatMap((v) => v.features))],
       stats: () => ({
         bootMs: Math.round(bootMs),
@@ -969,7 +1071,8 @@ if (debug)
         calls: renderer.info.render.calls,
       }),
       birds: () => flock.birds.map((b) => ({ pos: b.pos.toArray(), status: b.status, ridge: b.ridge, fold: b.fold })),
-      night: () => nightNow,
+      night: () => air.day.night,
+      setTime: daylight.choose,
       rotate: (angle: number) => {
         controls.rotateLeft(angle);
         controls.update();

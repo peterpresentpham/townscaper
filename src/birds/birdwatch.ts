@@ -56,7 +56,7 @@ export function birdwatch(
     camera.near = saved.near;
     orbit.minDistance = saved.min;
     orbit.maxPolarAngle = saved.angle;
-    orbit.enablePan = true;
+    orbit.zoomToCursor = true;
     Object.assign(orbit.mouseButtons, savedButtons);
     Object.assign(orbit.touches, savedTouches);
     orbit.saveState();
@@ -79,9 +79,9 @@ export function birdwatch(
       orbit.maxPolarAngle = Math.PI * 0.495;
       Object.assign(savedButtons, orbit.mouseButtons);
       Object.assign(savedTouches, orbit.touches);
-      orbit.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+      orbit.mouseButtons.LEFT = orbit.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
       orbit.touches.ONE = THREE.TOUCH.ROTATE;
-      orbit.enablePan = false;
+      orbit.zoomToCursor = false;
       document.body.classList.add('watching');
       el('birds').ariaPressed = 'true';
       el('hint').hidden = true;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { FaceLayout } from './facadeLayout';
 import type { Kit } from '../render/kit';
 import { C, balcony } from './pieces';
-import { S } from '../core/town';
+import { S } from '../core/grid';
 
 function planter(k: Kit, x: number, y: number, z: number, tone: number) {
   k.box(0.84, 0.16, 0.22, [x, y, z], '#a74f38');
@@ -21,7 +21,7 @@ function shade(k: Kit, x: number, tone: number) {
 
 export function upperFace(k: Kit, face: FaceLayout, f: number, tone: number) {
   const { accent, balcony: hasBalcony } = face;
-  if (hasBalcony) k.at([0, 0.26, 0], 0, () => balcony(k));
+  if (hasBalcony) k.at([(face.from + face.to) / 2, 0.26, 0], 0, () => balcony(k, face.balconyWidth));
   if (face.planter) {
     if (hasBalcony) planter(k, accent.x, accent.y + 0.09, 0.46, tone);
     else {
@@ -36,7 +36,7 @@ export function upperFace(k: Kit, face: FaceLayout, f: number, tone: number) {
     }
   }
   if (face.awning) shade(k, accent.x, tone);
-  if (f % 3 === 0) k.box(S, 0.09, 0.115, [0, 0.065, 0], C.cream);
+  if (f % 3 === 0) k.box(face.to - face.from, 0.09, 0.115, [(face.from + face.to) / 2, 0.065, 0], C.cream);
 }
 
 export function terrace(k: Kit, tone: number) {

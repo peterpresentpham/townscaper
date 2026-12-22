@@ -16,6 +16,7 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
       uniforms: {
         high: { value: true },
         night: { value: 0 },
+        murk: { value: new THREE.Vector3(1, 2, 0) },
         small: { value: glow.small },
         medium: { value: glow.medium },
         wide: { value: glow.wide },
@@ -37,21 +38,35 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
       uniform sampler2D paint, depthMap,small,medium,wide;
       uniform bool high;
       uniform float night;
+      uniform vec3 murk;
       uniform mat4 inverseProjection,eye;
       uniform float waterHeight;
       uniform vec2 pixel;
-      float distanceAt(vec2 uv){
+      float rawDistance(vec2 uv){
         float z = texture2D(depthMap, uv).r * 2. - 1.;
         return 1. / (inverseProjection[2].w * z + inverseProjection[3].w);
       }
+      // The sea is cut off by the far plane, just below the sky. Flatten everything out
+      // there into one backdrop, or the cut is mistaken for an edge and drawn as a line.
+      float backdrop;
+      float distanceAt(vec2 uv){ return min(rawDistance(uv), backdrop); }
       void main(){
-        float d = distanceAt(vUv);
+        float far = 1. / (inverseProjection[2].w + inverseProjection[3].w);
+        backdrop = .8 * far;
+        float raw = rawDistance(vUv);
+        float d = min(raw, backdrop);
         float unit = 2. * inverseProjection[1].y * d * pixel.y;
         // At grazing angles the continuous water surface spans many depth units per
         // pixel. Reconstruct its height to keep ink on architecture, not the horizon.
         vec3 viewRay=(inverseProjection*vec4(vUv*2.-1.,1.,1.)).xyz;
-        float worldY=eye[3].y + d*(mat3(eye)*viewRay).y;
-        bool seaPixel=abs(worldY-waterHeight)<.004+.00012*d;
+        float rise=(mat3(eye)*viewRay).y;
+        float worldY=eye[3].y + raw*rise;
+        bool seaPixel=abs(worldY-waterHeight)<.004+.00012*raw;
+        // Depth is sampled off the pixel centre, by up to .7 px at some window sizes. Accept that
+        // error only where every neighbour is water too, so quays keep their outline.
+        vec2 riseStep=2.*vec2(eye[0].y*inverseProjection[0].x, eye[1].y*inverseProjection[1].y);
+        float slack=1.8*inverseProjection[1].y*pixel.y;
+        bool openWater=abs(worldY-waterHeight)<.004+slack*raw;
         float closeUp=1.-smoothstep(.003,.013,unit);
         float ink = 0., shade = 0., fold=0.;
         // Cặp mẫu đối xứng triệt tiêu độ dốc trên mặt phẳng.
@@ -61,8 +76,11 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
           float a = float(i)*2.39996323;
           vec2 dir = vec2(cos(a), sin(a)) * pixel;
           if(i<4 && !seaPixel){
-            float aDepth=distanceAt(vUv+dir*1.12)-d;
-            float bDepth=distanceAt(vUv-dir*1.12)-d;
+            vec2 near=vec2(rawDistance(vUv+dir*1.12),rawDistance(vUv-dir*1.12));
+            vec2 height=eye[3].y+near*(rise+vec2(1.,-1.)*1.12*dot(riseStep,dir));
+            openWater=openWater && all(lessThan(abs(height-waterHeight),.004+slack*near));
+            float aDepth=min(near.x,backdrop)-d;
+            float bDepth=min(near.y,backdrop)-d;
             ink=max(ink,max(aDepth,bDepth));
             // Signed slope change identifies sharp creases without a normal pass.
             fold=max(fold,abs(atan(aDepth/unit)+atan(bDepth/unit)));
@@ -79,6 +97,7 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
           slope *= 1. - smoothstep(.7, 2., max(abs(delta.x), abs(delta.y)));
           shade += max(0., slope.x + slope.y - .08)*(1.-.72*fraction*closeUp);
         }
+        shade *= 1. - smoothstep(.7, .78, raw / far);
         vec3 c = texture2D(paint, vUv).rgb;
         if(high && closeUp>0.){
           vec3 crossSum=texture2D(paint,vUv+vec2(pixel.x,0.)).rgb+texture2D(paint,vUv-vec2(pixel.x,0.)).rgb
@@ -86,7 +105,9 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
           c+=clamp(c-.25*crossSum,-.16*c,.16*c)*.48*closeUp;
         }
         c *= exp(-shade * (high?vec3(.113,.097,.078):vec3(.148,.12,.096)));
-        float contour=max(smoothstep(3.*unit,9.*unit,ink),.48*smoothstep(.8,1.6,fold));
+        float contour=openWater?0.:max(smoothstep(3.*unit,9.*unit,ink),.48*smoothstep(.8,1.6,fold));
+        // Outlines sink into the mist together with the walls they belong to.
+        contour*=1.-murk.z*smoothstep(murk.x,murk.y,raw);
         if(high){
           vec3 halo=.39*texture2D(small,vUv).rgb+.37*texture2D(medium,vUv).rgb+.24*texture2D(wide,vUv).rgb;
           c+=halo*mix(.16,.54,night)*(1.-.62*closeUp);
@@ -104,10 +125,18 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
     }),
   );
   const size = new THREE.Vector2();
-  return (scene: THREE.Scene, high: boolean, night: number, mark?: (pass: string) => void) => {
+  return (
+    scene: THREE.Scene,
+    high: boolean,
+    night: number,
+    fog: { near: number; far: number },
+    mist: number,
+    mark?: (pass: string) => void,
+  ) => {
     const u = (quad.material as THREE.ShaderMaterial).uniforms;
     u.high.value = high;
     u.night.value = night;
+    u.murk.value.set(fog.near, fog.far, Math.min(1, mist * 4));
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x, size.y);
     (quad.material as THREE.ShaderMaterial).uniforms.pixel.value.set(1 / size.x, 1 / size.y);

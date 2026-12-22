@@ -1,4 +1,5 @@
-import type { Town, Pt } from './town';
+import type { Pt } from './grid';
+import type { Town } from './town';
 
 export type Post = { point: Pt; floor: number; base: number; arms: Pt[] };
 type Joint = {

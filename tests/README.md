@@ -8,7 +8,7 @@ Chạy từ thư mục gốc. Các bài thử dùng Node hỗ trợ TypeScript t
 npm ci
 npm test
 npm run build
-npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+npm run dev -- --host 127.0.0.1 --port 3002 --strictPort
 ```
 
 Giữ Vite mở và chạy `npm run test:browser` từ terminal thứ hai. Nếu chỉ kiểm tra kiến trúc, chạy `node tests/browser/facades.cjs`. Ảnh tự ghi vào `artifacts/regression` và `artifacts/facades`. Đặt biến `ARTIFACTS` để đổi nơi ghi. Mỗi bài Playwright dùng phiên Chrome riêng. Bài lưu phố dùng phiên trống, các cảnh mẫu có `?sample` bỏ qua bản lưu của người chơi.

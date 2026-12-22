@@ -1,0 +1,5 @@
+# Mọi công cụ tìm kiếm và trợ lý AI đều được đọc trang này.
+User-agent: *
+Allow: /
+
+Sitemap: %SITE_URL%/sitemap.xml

@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const fs = require('node:fs');
 const os = require('node:os');
 const assert = require('node:assert/strict');
-const { front, settle, open, view } = require('../scenes.cjs');
+const { patch, front, settle, open, view } = require('../scenes.cjs');
 const run = process.argv.slice(2).find((arg) => !arg.startsWith('--')) || 'run-' + Date.now();
 assert(/^[\w-]+$/.test(run), 'Use a new run name');
 const output = 'artifacts/' + run;
@@ -99,7 +99,7 @@ async function clip(p, name, poses) {
       const suffix = grid ? 'v4' : 'v3';
       const t = await open(p, 'A', grid);
       for (const angle of [0, 45, 75, -1]) {
-        await view(p, front(t, 117, Math.max(0, angle), 4.4, angle < 0 ? -1.7 : 0));
+        await view(p, front(t, patch(117), Math.max(0, angle), 4.4, angle < 0 ? -1.7 : 0));
         await shot('A-' + suffix + '-' + (angle < 0 ? 'below' : angle));
       }
       await open(p, 'B', grid);
@@ -107,7 +107,7 @@ async function clip(p, name, poses) {
     }
     for (const key of ['flowers', 'tree', 'C', 'empty', 'towers', 'D', 'E', 'F']) {
       const t = await open(p, key);
-      if (key === 'flowers') await view(p, front(t, 118, 18, 5));
+      if (key === 'flowers') await view(p, front(t, patch(118), 18, 5));
       if (key === 'tree') {
         const i = t.cells.findIndex((c) => c.t === 'road');
         const [x, z] = t.warpOf(i)(0, 0);
@@ -147,13 +147,13 @@ async function clip(p, name, poses) {
     await open(p, 'A');
     await clip(p, 'orbit');
     const facade = await open(p, 'A');
-    await view(p, front(facade, 117, 35, 4.4));
+    await view(p, front(facade, patch(117), 35, 4.4));
     await clip(
       p,
       'zoom',
       Array.from({ length: 240 }, (_, n) => {
         const alpha = (1 - Math.cos((Math.PI * n) / 239)) / 2;
-        return front(facade, 117, 35 - alpha * 58, 4.4 * Math.pow(9, alpha), alpha * 6);
+        return front(facade, patch(117), 35 - alpha * 58, 4.4 * Math.pow(9, alpha), alpha * 6);
       }),
     );
     console.log('Captured', Object.keys(manifest.scenes).length, 'views', output);
@@ -162,7 +162,7 @@ async function clip(p, name, poses) {
       results[key] = [];
       for (let r = 0; r < runs; r++) {
         const t = await open(p, key);
-        if (key === 'A') await view(p, front(t, 117, 25, 4.4));
+        if (key === 'A') await view(p, front(t, patch(117), 25, 4.4));
         if (key === 'C') await p.keyboard.press('b');
         if (key === 'E') {
           await p.keyboard.press('g');
@@ -194,22 +194,26 @@ async function clip(p, name, poses) {
     }
     const t = await open(p, 'F');
     const initial = await state();
-    assert(t.has(89, 0));
+    const cell = patch(89);
+    assert(t.has(cell, 0));
     const cycles = quick ? 3 : 100;
-    const checkpoints = await p.evaluate(async (n) => {
-      const b = pho.bench,
-        log = [];
-      b.start();
-      for (let i = 0; i < n; i++) {
-        for (const action of ['add', 'undo', 'redo', 'remove', 'grid', 'grid']) {
-          b.edit(action, 89);
-          await new Promise(requestAnimationFrame);
+    const checkpoints = await p.evaluate(
+      async ([n, cell]) => {
+        const b = pho.bench,
+          log = [];
+        b.start();
+        for (let i = 0; i < n; i++) {
+          for (const action of ['add', 'undo', 'redo', 'remove', 'grid', 'grid']) {
+            b.edit(action, cell);
+            await new Promise(requestAnimationFrame);
+          }
+          if (i % 10 === 0 || i === n - 1) log.push([i + 1, b.state().memory]);
         }
-        if (i % 10 === 0 || i === n - 1) log.push([i + 1, b.state().memory]);
-      }
-      b.stop();
-      return log;
-    }, cycles);
+        b.stop();
+        return log;
+      },
+      [cycles, cell],
+    );
     const end = await state();
     assert.equal(end.code, t.encode());
     const frames = await p.evaluate(() => pho.bench.read());

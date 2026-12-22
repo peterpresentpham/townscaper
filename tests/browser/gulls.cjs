@@ -1,5 +1,6 @@
 const output = (process.env.ARTIFACTS || 'artifacts/regression') + '/';
 const { chromium } = require('playwright');
+const { cellX, cellZ } = require('../../src/core/grid.ts');
 const assert = require('node:assert/strict');
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
@@ -16,7 +17,7 @@ const assert = require('node:assert/strict');
         errors.push(m.text());
       }
     });
-    await p.goto('http://127.0.0.1:5173/?sample');
+    await p.goto('http://127.0.0.1:3002/?sample');
     await p.waitForFunction(() => window.pho);
     const url = p.url();
     const state = () => p.evaluate(() => pho.birds());
@@ -67,15 +68,16 @@ const assert = require('node:assert/strict');
     await p.reload();
     await p.waitForFunction(() => window.pho);
     const roost = (await state())[0].ridge;
-    const xy = await p.evaluate((i) => {
+    const place = [cellX(roost), cellZ(roost)];
+    const xy = await p.evaluate(([x, z]) => {
       const { pos } = pho.birds()[0];
       for (let n = 0; n <= 40; n++) {
-        const point = pho.project(i % 14, Math.floor(i / 14), pos[1] - 0.35 - n * 0.04);
+        const point = pho.project(x, z, pos[1] - 0.35 - n * 0.04);
         const hit = pho.hit(...point);
-        if (hit && hit.x === i % 14 && hit.z === Math.floor(i / 14) && hit.face === 'top') return point;
+        if (hit && hit.x === x && hit.z === z && hit.face === 'top') return point;
       }
       throw Error('Roof is occluded');
-    }, roost);
+    }, place);
     await p.mouse.click(...xy);
     await p.waitForFunction((original) => location.href !== original, url);
     assert.notEqual(p.url(), url);

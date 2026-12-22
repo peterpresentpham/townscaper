@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Kit, type Materials } from '../render/kit';
 import { C } from '../building/pieces';
-import { S, hash, type Town } from '../core/town';
+import { S, hash } from '../core/grid';
+import type { Town } from '../core/town';
 import { waterline } from './sea';
 
 function dinghy(mats: Materials, index: number) {

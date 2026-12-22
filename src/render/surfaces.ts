@@ -11,6 +11,27 @@ export enum Surface {
   LitGlass,
 }
 
+/** Rain and snow on every outdoor surface, from 0 to 1. Shared by the town and its plants. */
+export const coating = { wet: { value: 0 }, frost: { value: 0 } };
+/** Goes after the normal is known. `kept` is the share of the surface that weather can reach. */
+const coat = (kept: string) => `
+  if(wet+frost>0.){
+    float upward=dot(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz));
+    float open=${kept};
+    diffuseColor.rgb*=1.-.3*wet*open*(.55+.45*smoothstep(0.,.8,upward));
+    roughnessFactor=mix(roughnessFactor,.42,.8*wet*open*smoothstep(.2,.9,upward));
+    float settled=open*smoothstep(1.-1.05*frost,1.35-.95*frost,upward);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.86,.93),.94*settled);
+    roughnessFactor=mix(roughnessFactor,.9,settled);
+  }`;
+export function weathered(shader: THREE.WebGLProgramParametersWithUniforms, kept = '1.') {
+  shader.uniforms.wet = coating.wet;
+  shader.uniforms.frost = coating.frost;
+  shader.fragmentShader =
+    'uniform float wet, frost;\n' +
+    shader.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + coat(kept));
+}
+
 // Keep one draw call per solid batch. Each triangle carries its own local pattern coordinates.
 export function surfaceMaterial() {
   const solid = new THREE.MeshStandardMaterial({
@@ -107,6 +128,7 @@ export function surfaceMaterial() {
       }
     `,
       );
+    weathered(shader, 'step(detail.z,5.5)');
   };
   return solid;
 }

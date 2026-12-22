@@ -180,12 +180,12 @@ export function navigation(
     if (!free) orbit.update();
     const x = held('KeyD') - held('KeyA');
     const z = held('KeyW') - held('KeyS');
-    const y = free ? held('KeyE') - held('KeyQ') : 0;
+    const y = held('KeyE') - held('KeyQ');
     if (!x && !y && !z) return;
     axes();
     delta.copy(right).multiplyScalar(x).addScaledVector(forward, z);
     delta.y = y;
-    const speed = free ? Math.max(3.6, scale() * 1.6) : orbit.getDistance() * 0.36;
+    const speed = free ? Math.max(3.6, scale() * 1.6) : Math.max(5, orbit.getDistance() * 0.36);
     delta.setLength(speed * dt * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.5 : 1));
     if (free) move(delta);
     else {

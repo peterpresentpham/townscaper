@@ -1,0 +1,30 @@
+# Vịnh Mây
+
+> Vịnh Mây là game xây thị trấn nhỏ trên biển, chơi miễn phí ngay trong trình duyệt, không cần cài đặt hay tài khoản. Người chơi bấm để xây từng tầng nhà; mái, cửa, ban công, cầu và cột chống tự ghép theo những gì xung quanh.
+
+In English: Vịnh Mây ("Cloud Bay") is a free browser game for building a small seaside town. The interface is in Vietnamese.
+
+- Chơi tại: %SITE_URL%/
+- Thể loại: xây dựng, thư giãn, sáng tạo. Một người chơi, không có nhiệm vụ hay điểm số.
+- Yêu cầu: trình duyệt hỗ trợ WebGL 2, dùng chuột hoặc cảm ứng.
+- Lưu và chia sẻ: phố được lưu trong trình duyệt. Toàn bộ thị trấn nằm trong phần sau dấu # của đường link, nên gửi link là gửi cả phố.
+
+## Cách chơi
+
+- Chọn công cụ bằng phím 1 đến 4: xây nhà, lát bến, mở kênh, dỡ bỏ.
+- Bấm trái để xây thêm một tầng, bấm phải để dỡ. Trên điện thoại, chạm để xây.
+- Kéo để xoay, kéo chuột phải hoặc hai ngón để dời, phím R đổi vai hai cách kéo, cuộn hoặc chụm để phóng tới chỗ đang chỉ.
+- Ctrl hoặc Cmd + Z để hoàn tác, thêm Shift để làm lại.
+- Bắt đầu từ một góc phố nhỏ hai bên kênh, hoặc chọn Xoá trắng trong menu Tuỳ chọn để tự xây từ đầu.
+
+## Tính năng
+
+- 10 màu tường, hai kiểu lưới: bất quy tắc và cong nhẹ.
+- Ngày đêm tự trôi, mười phút một ngày: bình minh, ban ngày, hoàng hôn, đêm trăng.
+- Thời tiết tự đổi hoặc tự chọn: quang đãng, nhiều mây, mưa, giông, sương mù, tuyết.
+- Camera tự do (F), góc sát biển (B) và chế độ ngắm hải âu (G).
+- Các công trình tự xuất hiện: sân trong, vườn biển, cầu cảng, hải đăng, tháp đồng hồ, nhà trên biển.
+
+## Mã nguồn
+
+- [GitHub](https://github.com/peterpresentpham/townscaper): TypeScript, Three.js, Vite.

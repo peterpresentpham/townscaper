@@ -9,17 +9,18 @@ const { chromium } = require('playwright');
     p.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await p.goto('http://127.0.0.1:5173/?sample');
+    await p.goto('http://127.0.0.1:3002/?sample');
     await p.waitForFunction(() => window.pho);
     const code = await p.evaluate(async () => {
       const { Town } = await import('/src/core/town.ts');
+      const { cellAt } = await import('/src/core/grid.ts');
       const t = new Town();
-      t.cells = t.cells.map(() => ({ t: 'water', rooms: [] }));
-      t.build(117, 0, 1);
-      t.build(117, 1, 1);
+      const i = cellAt(-2, 1);
+      t.build(i, 0, 1);
+      t.build(i, 1, 1);
       return t.encode();
     });
-    await p.goto('http://127.0.0.1:5173/?sample=detail#' + code);
+    await p.goto('http://127.0.0.1:3002/?sample=detail#' + code);
     await p.waitForFunction(() => window.pho);
     await p.keyboard.press('h');
     await p.mouse.move(480, 360);

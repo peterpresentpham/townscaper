@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { weathered } from '../render/surfaces';
+
 export type Plant = 'flowers' | 'crown' | 'topiary';
 const atlas = new Map<string, THREE.BufferGeometry>();
 const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, side: THREE.DoubleSide });
 material.forceSinglePass = true;
+material.onBeforeCompile = (shader) => weathered(shader);
 const V = THREE.Vector3;
 const tau = Math.PI * 2;
 

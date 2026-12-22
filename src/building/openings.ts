@@ -3,7 +3,7 @@ import { C } from './pieces';
 import { Surface } from '../render/surfaces';
 import { Kit, type Tint } from '../render/kit';
 import type { FaceLayout, Opening } from './facadeLayout';
-import { S } from '../core/town';
+import { S } from '../core/grid';
 
 // One contour for the wall cut, the reveal and every moulding. CCW in the wall plane.
 function contour(o: Opening, extra = 0) {
@@ -19,12 +19,14 @@ function contour(o: Opening, extra = 0) {
 }
 
 export function piercedWall(k: Kit, face: FaceLayout, height: number, color: string, shade: Tint) {
-  const h = S / 2;
+  const { from, to, frame } = face;
+  const h = S / 2,
+    toCell = S / frame.length;
   const shape = new THREE.Shape();
-  shape.moveTo(-h, 0);
-  shape.lineTo(h, 0);
-  shape.lineTo(h, height);
-  shape.lineTo(-h, height);
+  shape.moveTo(from, 0);
+  shape.lineTo(to, 0);
+  shape.lineTo(to, height);
+  shape.lineTo(from, height);
   shape.closePath();
   for (const o of face.openings) {
     const center = new THREE.Vector2(o.x, o.y);
@@ -36,7 +38,7 @@ export function piercedWall(k: Kit, face: FaceLayout, height: number, color: str
   k.add(new THREE.ShapeGeometry(shape), color, {
     surface: Surface.Lime,
     jitter: 0,
-    tint: (col, x, y) => shade(col, c * x + s * h, y - height / 2, c * h - s * x),
+    tint: (col, x, y) => shade(col, c * x * toCell + s * h, y - height / 2, c * h - s * x * toCell),
   });
 }
 
@@ -121,13 +123,13 @@ function recessedDoor(k: Kit, o: Opening) {
 export function skirting(k: Kit, face: FaceLayout) {
   const door = face.openings.find((o) => o.door);
   const segment = (a: number, b: number) => k.box(b - a, 0.24, 0.08, [(a + b) / 2, 0.12, 0], C.cream);
-  if (!door) return segment(-S / 2, S / 2);
-  segment(-S / 2, door.x - door.width / 2 - 0.108);
-  segment(door.x + door.width / 2 + 0.108, S / 2);
+  if (!door) return segment(face.from, face.to);
+  segment(face.from, door.x - door.width / 2 - 0.108);
+  segment(door.x + door.width / 2 + 0.108, face.to);
 }
 
-// Templates are independent of the grid. Each stamp is warped once, into the
-// cell's existing solid batch. The key includes every dimension used above.
+// Templates are independent of the grid. Each stamp is placed rigidly, in
+// the cell's existing solid batch. The key includes every dimension used above.
 const templates = new Map<string, THREE.BufferGeometry>();
 export function insert(k: Kit, o: Opening, ratio: number) {
   const key = [o.door, o.width, o.height, o.lit, o.shutters, ratio].join('/');

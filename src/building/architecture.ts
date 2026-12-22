@@ -2,14 +2,41 @@ import * as THREE from 'three';
 import type { Kit, Vec3 } from '../render/kit';
 import { Surface } from '../render/surfaces';
 import { C } from './pieces';
-import { S, hash, type Town } from '../core/town';
+import { polygons, wallFrame } from './walls';
+import { S, hash } from '../core/grid';
+import type { Town } from '../core/town';
 
 const H = S / 2,
   Q = Math.PI / 2;
-function triangles(k: Kit, vertices: Vec3[], color: string, surface: Surface) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices.flat(), 3));
-  k.add(g, color, { surface, jitter: 0 });
+const RIDGE = 1.35,
+  WALL_TOP = 0.08,
+  EAVE = 0.24, // overhang past the walls, in cell units so that neighbours meet
+  VERGE = 0.15, // overhang past a gable
+  PITCH = (RIDGE - WALL_TOP) / H,
+  DROP = WALL_TOP - EAVE * PITCH, // height of the eave line
+  SOFFIT = 0.5, // how far the eave lining reaches back over a bevelled corner
+  COURSES: Vec3 = [DROP, RIDGE, 7];
+
+// The gable reaches out to both eave tips and closes the end of each boxed eave.
+function gableWall(k: Kit, town: Town, i: number, d: number, left: number, right: number, color: string) {
+  const { length, place } = wallFrame(town.warpOf(i), d);
+  const scale = length / S;
+  // Stay just under the tiles, which bend slightly between their own corners.
+  const top = RIDGE - 0.035;
+  const tip = (over: number) => top - (H + over) * PITCH;
+  const base = (over: number) => (over ? DROP - 0.1 : 0);
+  k.on(place, k.height, () => {
+    const l = -(H + left) * scale,
+      r = (H + right) * scale;
+    const a: Vec3 = [l, base(left), 0],
+      b: Vec3 = [r, base(right), 0],
+      c: Vec3 = [r, tip(right), 0],
+      e: Vec3 = [l, tip(left), 0],
+      peak: Vec3 = [0, top, 0];
+    polygons(k, [a, b, peak, b, c, peak, a, peak, e], color, Surface.Lime);
+    k.add(new THREE.CylinderGeometry(0.18, 0.18, 0.09, 12), C.cream, { p: [0, 0.48, 0.035], r: [Q, 0, 0] });
+    k.add(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 12), C.iron, { p: [0, 0.48, 0.05], r: [Q, 0, 0] });
+  });
 }
 
 // A common ridge height and identical edge profiles let bends and T junctions meet exactly.
@@ -17,32 +44,41 @@ export function districtRoof(k: Kit, town: Town, i: number, f: number, color: st
   const links = [0, 1, 2, 3].filter((d) => town.hasAt(i, d, f) && !town.hasAt(i, d, f + 1));
   const end = links.length === 1 ? (links[0] + 2) % 4 : -1;
   const axis = hash(i, 23) < 0.5 ? 0 : 1;
-  const high = 1.35;
+  const high = RIDGE;
   const tile = color === C.walls[1] || color === C.walls[4] ? '#d7744e' : '#b94f42';
+  const gables = [0, 1, 2, 3].map((d) => (end === d || (!links.length && d % 2 === axis)) && !town.hasAt(i, d, f + 1));
+  const over = [0, 1, 2, 3].map((d) => (town.hasAt(i, d, f) ? 0 : gables[d] ? VERGE : EAVE));
   for (let d = 0; d < 4; d++)
     k.at([0, 0, 0], d * Q, () => {
-      const a: Vec3 = [-H, 0.08, H],
-        b: Vec3 = [H, 0.08, H],
-        peak: Vec3 = [0, high, 0],
-        mid: Vec3 = [0, high, H];
-      const gable = (end === d || (!links.length && d % 2 === axis)) && !town.hasAt(i, d, f + 1);
+      const out = H + over[d],
+        left = over[(d + 3) % 4],
+        right = over[(d + 1) % 4];
+      const gable = gables[d];
       if (links.includes(d) || gable) {
-        triangles(k, [a, mid, peak, mid, b, peak], tile, Surface.Tile);
+        // Slopes here face the two side walls, so their eaves set the corner heights.
+        const a: Vec3 = [-H - left, WALL_TOP - left * PITCH, out],
+          b: Vec3 = [H + right, WALL_TOP - right * PITCH, out],
+          peak: Vec3 = [0, high, 0],
+          mid: Vec3 = [0, high, out];
+        polygons(k, [a, mid, peak, mid, b, peak], tile, Surface.Tile, undefined, COURSES);
         for (let n = 0; n < 5; n++) {
-          k.rod([0, high, (n * H) / 5], [0, high, ((n + 1) * H) / 5], 0.066, '#dd8350');
-          k.rod([0, high, (n * H) / 5], [0, high, (n * H) / 5 + 0.028], 0.074, '#a7563a');
+          k.rod([0, high, (n * out) / 5], [0, high, ((n + 1) * out) / 5], 0.066, '#dd8350');
+          k.rod([0, high, (n * out) / 5], [0, high, (n * out) / 5 + 0.028], 0.074, '#a7563a');
         }
         if (gable) {
-          triangles(k, [a, b, mid, [-H, 0, H], [H, 0, H], b, [-H, 0, H], b, a], color, Surface.Lime);
+          gableWall(k, town, i, d, left, right, color);
           for (const v of [a, b]) k.rod(v, mid, 0.079, C.cream);
-          k.add(new THREE.CylinderGeometry(0.18, 0.18, 0.09, 12), C.cream, { p: [0, 0.48, H + 0.035], r: [Q, 0, 0] });
-          k.add(new THREE.CylinderGeometry(0.12, 0.12, 0.1, 12), C.iron, { p: [0, 0.48, H + 0.05], r: [Q, 0, 0] });
         }
       } else {
-        triangles(k, [a, b, peak], tile, Surface.Tile);
+        // Beside a gable the slope runs on past the end wall at constant height.
+        const y = WALL_TOP - over[d] * PITCH;
+        const a: Vec3 = [-H - left, y, out],
+          b: Vec3 = [H + right, y, out],
+          peak: Vec3 = [0, high, 0];
+        polygons(k, [a, b, peak], tile, Surface.Tile, undefined, COURSES);
         // Sloped skylight follows the pitch of the exposed roof plane.
         if (!town.hasAt(i, d, f + 1) && hash(i, d, 53) < 0.34 && !(d === 2 && hash(i, 77) < 0.48)) {
-          const pitch = Math.atan2(high - 0.08, H);
+          const pitch = Math.atan(PITCH);
           const dz = 1.01;
           k.at([-0.22, high - dz * Math.tan(pitch) + 0.047, dz], 0, () => {
             const r: Vec3 = [pitch, 0, 0];
@@ -56,8 +92,17 @@ export function districtRoof(k: Kit, town: Town, i: number, f: number, color: st
             k.box(0.033, 0.045, 0.63, [0, 0.09, 0.07], C.cream, { r });
           });
         }
-        k.box(S + 0.08, 0.12, 0.18, [0, 0.045, H], '#773e46');
-        k.beam(S + 0.08, 0.07, 0.15, [0, -0.05, H], C.cream, 0.014);
+        if (!over[d]) return;
+        const width = S + left + right,
+          x = (right - left) / 2;
+        k.box(width, 0.11, 0.1, [x, y - 0.03, out - 0.03], '#773e46');
+        // The lining stops just inside a gable wall. Only the fascia runs on to the verge.
+        const l = gables[(d + 3) % 4] ? -0.03 : left - 0.03,
+          r = gables[(d + 1) % 4] ? -0.03 : right - 0.03;
+        const lining = S + l + r,
+          middle = (r - l) / 2;
+        k.beam(lining, 0.07, 0.09, [middle, y - 0.115, out - 0.07], C.cream, 0.014);
+        k.box(lining, 0.03, EAVE + SOFFIT, [middle, y - 0.1, out - (EAVE + SOFFIT) / 2 - 0.04], '#d9c4a6');
       }
     });
   if (hash(i, 77) < 0.48) {

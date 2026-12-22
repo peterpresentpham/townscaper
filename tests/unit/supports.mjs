@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { Town, N } from '../../src/core/town.ts';
+import { Town } from '../../src/core/town.ts';
+import { cellAt } from '../../src/core/grid.ts';
 import { planSupports } from '../../src/core/supports.ts';
 
 function platform(w, h, f = 2) {
   const town = new Town();
   town.irregular = false;
-  town.cells = town.cells.map(() => ({ t: 'water', rooms: [] }));
-  for (let x = 0; x < w; x++) for (let z = 0; z < h; z++) town.build((z + 2) * N + x + 2, f, 0);
+  for (let x = 0; x < w; x++) for (let z = 0; z < h; z++) town.build(cellAt(x + 2, z + 2), f, 0);
   return town;
 }
 for (const [w, h, count] of [
@@ -23,34 +23,32 @@ for (const [w, h, count] of [
   assert.equal(new Set(posts.map((p) => p.point)).size, count);
 }
 const t = platform(3, 3);
-t.removeRoom(3 * N + 3, 2);
+t.removeRoom(cellAt(3, 3), 2);
 assert.equal(planSupports(t).length, 4);
-t.build(3 * N + 3, 2, 0);
-t.removeRoom(2 * N + 2, 2);
+t.build(cellAt(3, 3), 2, 0);
+t.removeRoom(cellAt(2, 2), 2);
 assert.equal(planSupports(t).length, 5);
 const over = platform(1, 1);
-over.build(2 * N + 2, 0, 1);
+over.build(cellAt(2, 2), 0, 1);
 assert(planSupports(over).every((p) => p.base === 1));
-over.build(2 * N + 2, 1, 1);
+over.build(cellAt(2, 2), 1, 1);
 assert.equal(planSupports(over).length, 0);
 const span = platform(2, 1);
-for (const x of [1, 4]) for (const f of [0, 1, 2]) span.build(2 * N + x, f, 0);
+for (const x of [1, 4]) for (const f of [0, 1, 2]) span.build(cellAt(x, 2), f, 0);
 assert.equal(planSupports(span).length, 0);
-const old = new Town();
-assert(
-  old.load(
-    '3.B8EABCAEACFFABAEABEAEACDDABICBBACBBHCAEACBBAEADEEEABAEAECCCCAEACBBABHCCDACBBHEABFAEADCCBACABACBBIGAFABBBBAEABBABAEACDDAEABEABIFAFAAAABABMFAFAAAABABIFAHAAAAAABCFAHAAAABBBAFAFAAAABABV',
-  ),
-);
+// A crowded town on both grids: shared corners keep the posts far below four a room.
+const busy = new Town();
+for (let x = -6; x < 6; x++)
+  for (let z = -6; z < 6; z++) if ((x * 5 + z * 3) % 4) busy.build(cellAt(x, z), 1 + ((x + z) & 1), 0);
 for (const irregular of [false, true]) {
-  old.irregular = irregular;
-  const posts = planSupports(old);
-  const prev = new Set();
-  old.cells.forEach((cell, i) =>
+  busy.irregular = irregular;
+  const posts = planSupports(busy);
+  const corners = new Set();
+  busy.cells.forEach((cell, i) =>
     cell.rooms.forEach((r, f) => {
-      if (f && r !== null && !old.has(i, f - 1)) for (const p of old.grid[i].vertices) prev.add([f, ...p].join());
+      if (f && r !== null && !busy.has(i, f - 1)) for (const p of busy.grid[i].vertices) corners.add([f, ...p].join());
     }),
   );
-  console.log({ irregular, before: prev.size, after: posts.length });
-  assert(posts.length < prev.size);
+  console.log({ irregular, corners: corners.size, posts: posts.length });
+  assert(posts.length > 0 && posts.length < corners.size);
 }

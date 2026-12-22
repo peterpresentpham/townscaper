@@ -1,6 +1,7 @@
 import type { FacadeDetail } from './facadeDetail';
 import { piercedWall, insert, skirting } from './openings';
 import { floorLayout, isStreet } from './facadeLayout';
+import { cutCorners } from './walls';
 import { clockTower, terrace, upperFace } from './facades';
 import { deck, casement, districtRoof } from './architecture';
 import { Surface } from '../render/surfaces';
@@ -8,7 +9,9 @@ import { Surface } from '../render/surfaces';
 import * as THREE from 'three';
 import type { Kit, Tint } from '../render/kit';
 import { C, arch, wall } from './pieces';
-import { S, hash, type Cell, type Town } from '../core/town';
+import type { Cell } from '../core/cell';
+import { S, hash } from '../core/grid';
+import type { Town } from '../core/town';
 
 const G = 2.55,
   U = 2.1,
@@ -160,8 +163,13 @@ export function buildCell(
       deck(k, town, i, f, y);
       found.push(isWet(cell) ? 'Nhà trên biển' : 'Gác bắc qua phố');
     }
+    if (depth)
+      cutCorners(k, town, i, f, y, height, C.walls[tone], shade, (width) => {
+        if (!f) k.box(width, 0.24, 0.08, [0, 0.12, 0], C.cream);
+        else if (f % 3 === 0) k.box(width, 0.09, 0.115, [0, 0.065, 0], C.cream);
+      });
     for (const face of faces)
-      side(k, face.d, y, () => {
+      k.on(face.frame.place, y, () => {
         detail?.add(face, y);
         if (depth) piercedWall(k, face, height, C.walls[tone], shade);
         for (const o of face.openings)
@@ -175,10 +183,10 @@ export function buildCell(
           return;
         }
         if (depth) skirting(k, face);
-        else k.box(S, 0.24, 0.08, [0, 0.12, 0], C.cream);
+        else k.box(face.frame.length, 0.24, 0.08, [0, 0.12, 0], C.cream);
 
         if (face.entrance) {
-          const lampX = depth ? face.lampX : -0.09;
+          const { lampX } = face;
           k.box(0.095, 0.19, 0.27, [lampX, 1.54, 0.13], C.iron);
           k.add(new THREE.SphereGeometry(0.112, 24, 16), '#ffe5aa', { p: [lampX, 1.6, 0.26], glow: true });
           for (const sign of [-1, 1])
