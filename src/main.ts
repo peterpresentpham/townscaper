@@ -1,0 +1,981 @@
+import { FacadeDetail, DetailCache } from './building/facadeDetail';
+import { createProfiler } from './render/profiler';
+import { birdwatch } from './birds/birdwatch';
+import { createFlock } from './birds/flock';
+import { createSky } from './environment/sky';
+import { navigation } from './ui/navigation';
+import { Foliage } from './environment/garden';
+import { shadowFocus } from './render/shadowFocus';
+import { createPiers } from './building/piers';
+import { createHarbor } from './environment/harbor';
+import { setupUI } from './ui/ui';
+import { createSea, waterline } from './environment/sea';
+import { createFinish } from './render/finish';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { FEATURE_COUNT, buildCell, floorY, type Feature } from './building/cells';
+import { Kit, makeMaterials } from './render/kit';
+import { C } from './building/pieces';
+import { pluck, sound } from './ui/sound';
+import { N, S, Town, cellX, cellZ, type Tool } from './core/town';
+
+function $<T extends HTMLElement = HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Thiếu phần tử #${id}`);
+  return el as T;
+}
+const sample = new URLSearchParams(location.search).has('sample');
+const debug = import.meta.env.DEV || import.meta.env.MODE === 'benchmark';
+const profiling = debug && sample && new URLSearchParams(location.search).has('profile');
+const facadeTest = debug && sample ? new URLSearchParams(location.search).get('facade') : null;
+const facadeDepth = facadeTest === 'legacy' ? 0 : facadeTest === 'shallow' ? 0.08 : 0.14;
+const KEY = 'vinh-may',
+  town = new Town();
+let tool: Tool = 'house',
+  color = 0,
+  night = new URLSearchParams(location.search).has('night') ? 1 : 0,
+  nightNow = night;
+
+// ---------- Cảnh ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true }),
+  canvas = renderer.domElement;
+
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(canvas);
+const scene = new THREE.Scene(),
+  camera = new THREE.PerspectiveCamera(23, 1, 0.5, 250);
+const draw = createFinish(renderer, camera);
+renderer.info.autoReset = false;
+const profiler = profiling ? createProfiler(renderer) : undefined;
+let step = 0,
+  spin = 0;
+const controls = new OrbitControls(camera, canvas);
+Object.assign(controls, { enableDamping: true, maxPolarAngle: Math.PI / 2, minDistance: 11, maxDistance: 135 });
+const mats = makeMaterials(),
+  sun = new THREE.DirectionalLight(),
+  sky = new THREE.HemisphereLight();
+sun.position.set(-34, 38, 13);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.radius = 2.5;
+sun.shadow.normalBias = 0.024;
+sun.shadow.bias = -0.0004;
+Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 32, bottom: -32, near: 1, far: 100 });
+const shadows = shadowFocus(sun, camera, renderer);
+const rebuildPiers = createPiers(scene, mats);
+const sea = createSea(renderer, scene, camera);
+const atmosphere = createSky(scene, camera);
+const harbor = createHarbor(scene, mats);
+const flock = createFlock(scene);
+let sunset = new URLSearchParams(location.search).has('sunset') && !night;
+$('sunset').ariaPressed = String(sunset);
+let ultra = true;
+try {
+  ultra = localStorage.getItem('bay-ultra') !== 'off';
+} catch {}
+$('ultra').ariaPressed = String(ultra);
+$('ultra').onclick = () => {
+  ultra = !ultra;
+  $('ultra').ariaPressed = String(ultra);
+  try {
+    localStorage.setItem('bay-ultra', ultra ? 'on' : 'off');
+  } catch {}
+  resize();
+  applyNight();
+  renderer.shadowMap.needsUpdate = true;
+  toast(ultra ? 'Đồ hoạ Ultra' : 'Đồ hoạ tiêu chuẩn');
+};
+let motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let elapsed = 0,
+  lastEcho = 0;
+$('motion').ariaPressed = String(motion);
+$('motion').onclick = () => {
+  motion = !motion;
+  $('motion').ariaPressed = String(motion);
+};
+const bg = new THREE.Color();
+scene.background = bg;
+const fog = (scene.fog = new THREE.Fog(bg, 70, 160));
+const lights = Array.from({ length: 8 }, () => new THREE.PointLight('#ff9a45', 0, 9, 1.6));
+scene.add(sun, sky, ...lights);
+
+const mix = (c: THREE.Color, day: string, dark: string) => c.set(day).lerp(new THREE.Color(dark), nightNow);
+const num = (day: number, dark: number) => day + (dark - day) * nightNow;
+function applyNight(): void {
+  mix(bg, '#bde6ed', '#1d2a44');
+  fog.color.copy(bg);
+  mix(sun.color, sunset ? '#ffba79' : '#fff1d9', '#8ea8e0');
+  sun.intensity = num(ultra ? 3.95 : 3.4, 1.5);
+  mix(sky.color, sunset ? '#c5b2ed' : '#cae4ff', '#5a6da8');
+  mix(sky.groundColor, sunset ? '#ed997b' : '#ccc4dc', '#3a2a2a');
+  sky.intensity = num(ultra ? 1.57 : 1.74, 2);
+  mats.solid.userData.lamplight.value = num(sunset ? 1.35 : 0, ultra ? 3.4 : 1.7);
+  mats.glow.color.setScalar(num(sunset ? 1.75 : 0.24, ultra ? 3.4 : 1.7));
+  for (const l of lights) l.intensity = num(sunset ? 2 : 0, 5);
+}
+
+// ---------- Dựng từng ô ----------
+// proxy: khối vô hình để dò chuột. f = tầng (-1 là mặt đất), roof = bấm đâu cũng tính là bấm lên mái
+interface Proxy {
+  mesh: THREE.Mesh;
+  i: number;
+  f: number;
+  roof: boolean;
+}
+const details = new DetailCache();
+interface View {
+  detail?: FacadeDetail;
+  group: THREE.Group;
+  proxies: Proxy[];
+  lamps: THREE.Vector3[];
+  features: Feature[];
+  ridge?: THREE.Vector3;
+}
+const views: View[] = [],
+  pops = new Map<number, { t: number; from: number }>(),
+  center = (i: number) => town.warpOf(i)(0, 0);
+const topOf = (i: number) => floorY(town.cells[i].rooms.length);
+function warpedBox(i: number, y0: number, y1: number, taper = 1): THREE.BoxGeometry {
+  const g = new THREE.BoxGeometry(S, y1 - y0, S).translate(0, (y0 + y1) / 2, 0),
+    p = g.attributes.position,
+    w = town.warpOf(i),
+    mid = (y0 + y1) / 2;
+  for (let v = 0; v < p.count; v++) {
+    const s = p.getY(v) > mid ? taper : 1,
+      [x, z] = w(p.getX(v) * s, p.getZ(v) * s);
+    p.setX(v, x);
+    p.setZ(v, z);
+  }
+  g.computeBoundingSphere();
+  return g;
+}
+function buildView(i: number): void {
+  const old = views[i];
+  if (old) {
+    details.release(old.detail);
+    for (const proxy of old.proxies) proxy.mesh.geometry.dispose();
+    scene.remove(old.group);
+    for (const m of old.group.children) if (m instanceof THREE.Mesh && !(m instanceof Foliage)) m.geometry.dispose();
+  }
+  let ridge: THREE.Vector3 | undefined;
+  const warp = town.warpOf(i),
+    kit = new Kit(i * 31 + 7, warp),
+    detail = facadeDepth && town.cells[i].rooms.length ? new FacadeDetail(warp, facadeDepth) : undefined,
+    features = buildCell(
+      kit,
+      town,
+      i,
+      (y) => {
+        const [x, z] = warp(0, 0);
+        ridge = new THREE.Vector3(x, y, z);
+      },
+      facadeDepth,
+      detail,
+    ),
+    group = kit.build(mats),
+    proxies: Proxy[] = [];
+  scene.add(group);
+  const add = (g: THREE.BufferGeometry, f: number, roof = false) =>
+    proxies.push({ mesh: new THREE.Mesh(g), i, f, roof });
+  const base = town.cells[i].t === 'water' ? waterline : 0;
+  add(warpedBox(i, base - 0.12, base + 0.03), -1);
+  for (let f = 0; f < town.cells[i].rooms.length; f++)
+    if (town.has(i, f)) {
+      add(warpedBox(i, floorY(f), floorY(f + 1)), f);
+      if (!town.has(i, f + 1))
+        add(
+          warpedBox(
+            i,
+            floorY(f + 1),
+            floorY(f + 1) + (f >= 3 && town.grid[i].neighbors.every((n) => !town.has(n, f)) ? 3.15 : 1.28),
+            0.48,
+          ),
+          f,
+          true,
+        );
+    }
+  views[i] = { detail, group, proxies, lamps: kit.lamps, features, ridge };
+}
+let shown: string[] = [];
+const keyOf = (i: number) => Number(town.irregular) + JSON.stringify(town.cells[i]);
+function sync(announce = false): void {
+  const syncStart = profiler ? performance.now() : 0;
+  // chỉ dựng lại ô đã đổi và các ô chịu ảnh hưởng (mái nhìn xa 2 ô)
+  const dirty = new Set<number>(),
+    before = new Set(views.flatMap((v) => v.features));
+  for (let i = 0; i < N * N; i++) {
+    if (shown[i] === keyOf(i)) continue;
+    for (const group of town.grid[i].corners) for (const n of group) dirty.add(n);
+  }
+  $('grid').ariaPressed = String(town.irregular);
+  const buildStart = profiler ? performance.now() : 0;
+  dirty.forEach(buildView);
+  const built = profiler ? performance.now() - buildStart : 0;
+  const walls = views.flatMap((v) => v.proxies.filter((p) => p.f >= 0).map((p) => p.mesh));
+  nav.setWalls(walls);
+  watch.setWalls(walls);
+  rebuildPiers(town);
+  shown = town.cells.map((_, i) => keyOf(i));
+  const found = new Set(views.flatMap((v) => v.features));
+  if (announce)
+    for (const f of found)
+      if (!before.has(f)) {
+        toast(`Bạn vừa tạo ra: ${f} (${found.size}/${FEATURE_COUNT})`);
+        [0, 2, 4].forEach((s, n) => setTimeout(() => pluck(s + 3), 120 + n * 110));
+      }
+  sea.updateCoast(town);
+  sea.moorings(harbor.layout(town));
+  flock.layout(
+    views.map((v) => new THREE.Box3().setFromObject(v.group)),
+    views.map((v) => v.ridge),
+  );
+  fitHeight();
+  renderer.shadowMap.needsUpdate = true;
+  placeLights();
+  profiler?.synced(syncStart, built);
+}
+const SUN = new THREE.Vector3(-34, 38, 13),
+  SUN_DIST = SUN.length();
+let framingLimit = 135;
+function fitHeight(): void {
+  // vùng đổ bóng, sương và tầm zoom nới theo ngôi nhà cao nhất
+  const h = Math.max(0, ...town.cells.map((_, i) => topOf(i))) + 2,
+    cam = sun.shadow.camera;
+  sun.position.copy(SUN);
+  if (sunset) sun.position.set(8, 19, -38);
+  sun.position.setLength(SUN_DIST + h);
+  shadows.rebuild(
+    views.map((v) => v.group),
+    h + 2,
+  );
+  cam.far = 100 + h * 2;
+  cam.updateProjectionMatrix();
+  // A temporary extra floor must not permanently move the depth planes after undo.
+  const range = Math.max(framingLimit, 135 + h * 2);
+  controls.maxDistance = Math.max(controls.maxDistance, range);
+  fog.near = range + h;
+  fog.far = fog.near + 90;
+  camera.far = fog.far + 180 + h * 6;
+  camera.updateProjectionMatrix();
+}
+let lift = 0;
+function follow(i: number, f: number): void {
+  // xây gần mép trên màn hình thì camera tự nâng lên một tầng
+  const [x, z] = center(i),
+    y = floorY(f + 1) + 1.2;
+  if (new THREE.Vector3(x, y, z).project(camera).y > 0.6) lift += floorY(f + 1) - floorY(f);
+}
+const lightFocus = new THREE.Vector3(Infinity, 0, 0);
+function placeLights(): void {
+  // 8 đèn thật dành cho chỗ người chơi đang nhìn
+  const t = lightFocus.copy(nav.free ? camera.position : controls.target),
+    all = views.flatMap((v) => v.lamps).sort((a, b) => a.distanceToSquared(t) - b.distanceToSquared(t));
+  lights.forEach((l, i) => {
+    l.visible = i < all.length;
+    if (all[i]) l.position.copy(all[i]);
+  });
+}
+function save(): void {
+  const s = town.encode();
+  history.replaceState(null, '', '#' + s);
+  try {
+    if (!sample) localStorage.setItem(KEY, s);
+  } catch {
+    /* trình duyệt chặn lưu trữ: link vẫn giữ được phố */
+  }
+  $<HTMLButtonElement>('undo').disabled = !town.canUndo;
+  $<HTMLButtonElement>('redo').disabled = !town.canRedo;
+}
+
+// ---------- Hiệu ứng ----------
+const dustGeo = new THREE.IcosahedronGeometry(0.16, 0),
+  dustMat = new THREE.MeshStandardMaterial({ color: '#d8c096', roughness: 1 });
+const dust: { m: THREE.Mesh; v: THREE.Vector3; t: number }[] = [];
+function puff(i: number, y: number): void {
+  const w = town.warpOf(i);
+  for (let n = 0; n < 14; n++) {
+    const a = (n / 14) * Math.PI * 2,
+      [x, z] = w(Math.cos(a) * S * 0.5, Math.sin(a) * S * 0.5),
+      m = new THREE.Mesh(dustGeo, dustMat);
+    m.position.set(x, y + 0.15, z);
+    scene.add(m);
+    dust.push({ m, v: new THREE.Vector3(Math.cos(a) * 1.6, 1 + Math.random(), Math.sin(a) * 1.6), t: 0 });
+  }
+}
+let toastTimer = 0;
+function toast(text: string): void {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el.classList.remove('on'), 2600);
+}
+
+// ---------- Trỏ và bấm ----------
+const ray = new THREE.Raycaster(),
+  ptr = new THREE.Vector2();
+const cursor = new THREE.LineSegments(
+  new THREE.BufferGeometry(),
+  new THREE.LineBasicMaterial({ depthTest: true, depthWrite: false, transparent: true, opacity: 0.78 }),
+);
+const fill = new THREE.Mesh(
+  new THREE.BufferGeometry(),
+  new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.28, depthWrite: false }),
+);
+cursor.renderOrder = 3;
+fill.renderOrder = 2;
+cursor.frustumCulled = fill.frustumCulled = false;
+cursor.visible = fill.visible = false;
+scene.add(cursor, fill);
+
+type Face = 0 | 1 | 2 | 3 | 'top' | 'bottom';
+interface Hit {
+  i: number;
+  f: number;
+  face: Face;
+} // f = -1: mặt đất
+const FACES: readonly Face[] = [1, 3, 'top', 'bottom', 0, 2]; // thứ tự mặt của BoxGeometry: +x -x +y -y +z -z
+function trace(e: { clientX: number; clientY: number }, groundOnly = false) {
+  ptr.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+  ray.setFromCamera(ptr, camera);
+  const all = views.flatMap((v) => v.proxies).filter((p) => p.f < 0 || !groundOnly); // đang vẽ thì nhìn xuyên nhà xuống đất
+  const hit = ray.intersectObjects(
+      all.map((p) => p.mesh),
+      false,
+    )[0],
+    p = all.find((q) => q.mesh === hit?.object);
+  if (!hit || !p) return null;
+  return { p, hit };
+}
+function pick(e: { clientX: number; clientY: number }): Hit | null {
+  const result = trace(e, painting());
+  if (!result) return null;
+  const { p, hit } = result;
+  return { i: p.i, f: p.f, face: p.roof || p.f < 0 ? 'top' : FACES[Math.floor((hit.faceIndex ?? 4) / 2)] };
+}
+/** Bấm vào mặt nào thì phòng mới mọc ra phía đó. */
+function target(h: Hit): { i: number; f: number } {
+  if (h.face === 'top') return { i: h.i, f: h.f + 1 };
+  if (h.face === 'bottom') return { i: h.i, f: h.f - 1 };
+  return { i: town.near(h.i, h.face), f: h.f };
+}
+function hover(h: Hit | null): void {
+  // khung phòng sắp xây, hoặc phòng sắp dỡ (màu đỏ)
+  let at = h ? { i: h.i, f: h.f } : null;
+  if (h && tool === 'house') {
+    at = target(h);
+    const c = town.cells[at.i];
+    if (!c || at.f < 0 || town.has(at.i, at.f) || (at.f === 0 && c.t === 'bridge')) at = null;
+  }
+  cursor.visible = fill.visible = !!at;
+  if (!at) return;
+  const y = town.cells[at.i].t === 'water' ? waterline : 0;
+  const g = at.f < 0 ? warpedBox(at.i, y + 0.04, y + 0.12) : warpedBox(at.i, floorY(at.f) + 0.03, floorY(at.f + 1), 1);
+  cursor.geometry.dispose();
+  fill.geometry.dispose();
+  cursor.geometry = new THREE.EdgesGeometry(g);
+  fill.geometry = g;
+  const tone = tool === 'erase' ? '#ff5a3c' : '#fff3c4';
+  cursor.material.color.set(tone);
+  fill.material.color.set(tone);
+}
+function done(i: number, f: number, note: number, soft = false): void {
+  $('hint').hidden = true;
+  if (motion) {
+    const [x, z] = center(i);
+    flock.scatter(new THREE.Vector3(x, floorY(Math.max(0, f + 1)), z));
+  }
+  sync(true);
+  puff(i, floorY(Math.max(0, f)));
+  pluck(note, soft);
+}
+function build(h: Hit): void {
+  const { i, f } = target(h),
+    before = topOf(Math.max(0, i)),
+    why = town.build(i, f, color);
+  if (why !== null) {
+    if (why) toast(why);
+    return;
+  }
+  follow(i, f);
+  done(i, f, f + 3);
+  pops.set(i, { t: 0, from: topOf(i) > before ? Math.max(0.4, before / topOf(i)) : 0.95 });
+}
+function erase(h: Hit): void {
+  const why = h.f < 0 ? town.setBase(h.i, 'erase') : town.removeRoom(h.i, h.f);
+  if (why === null) {
+    done(h.i, h.f, 0, true);
+    if (topOf(h.i)) pops.set(h.i, { t: 0, from: 0.95 });
+  }
+}
+function paint(i: number): void {
+  if (painting() && town.setBase(i, tool as 'road' | 'water') === null) done(i, 0, (cellX(i) + cellZ(i)) % 5);
+}
+function paintTo(from: number, to: number): void {
+  // kéo nhanh vẫn liền mạch: đi từng ô kề cạnh
+  if (from < 0) {
+    paint(to);
+    return;
+  }
+  town.path(from, to).forEach(paint);
+}
+const painting = () => tool === 'road' || tool === 'water';
+let down: { x: number; y: number; button: number; moved: boolean; last: number } | null = null;
+const touches = new Set<number>();
+const nav = navigation(
+  camera,
+  controls,
+  canvas,
+  (e) => {
+    const result = trace(e);
+    if (!result || result.p.f >= 0 || town.has(result.p.i, 0)) {
+      toast('Chọn sân, đường hoặc mặt nước trống để tới đó');
+      return null;
+    }
+    const i = result.p.i;
+    // Stand beside the planter, not inside the tree at the middle of a courtyard.
+    const garden = views[i].features.some((f) => f === 'Sân trong' || f === 'Vườn biển');
+    const [x, z] = garden ? town.warpOf(i)(-1.04, 0.8) : center(i);
+    return new THREE.Vector3(x, 1.35, z);
+  },
+  (free) => {
+    if (down && painting() && !watch.active) finish();
+    touches.clear();
+    down = null;
+    lift = 0;
+    hover(null);
+    document.body.classList.toggle('exploring', free);
+    $('explore').ariaPressed = String(free);
+    $('hint').hidden = true;
+    placeLights();
+  },
+);
+const watch = birdwatch(flock, camera, controls, toast);
+function toggleWatch() {
+  if (watch.active) {
+    watch.exit();
+    return;
+  }
+  nav.setFree(false);
+  if (down && painting()) finish();
+  down = null;
+  touches.clear();
+  lift = 0;
+  hover(null);
+  watch.start(0);
+}
+$('birds').onclick = toggleWatch;
+$('explore').onclick = () => {
+  watch.exit();
+  nav.setFree(!nav.free);
+};
+$('overview').onclick = frameTown;
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (nav.free) return;
+  touches.add(e.pointerId);
+  if (touches.size > 1) {
+    if (down && painting() && !watch.active) finish();
+    down = null;
+    return;
+  }
+  down = { x: e.clientX, y: e.clientY, button: e.shiftKey && e.button === 0 ? 1 : e.button, moved: false, last: -1 };
+  if (!watch.active && down.button === 0 && painting()) {
+    down.last = pick(e)?.i ?? -1;
+    if (down.last >= 0) paint(down.last);
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (nav.free) return;
+  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true;
+  if (watch.active) return;
+  const rotating = down?.moved && !(down.button === 0 && painting());
+  const h = rotating ? null : pick(e);
+  hover(h);
+  if (down?.button === 0 && painting() && h && h.i !== down.last) {
+    paintTo(down.last, h.i);
+    down.last = h.i;
+  }
+});
+function finish(): void {
+  town.commit();
+  save();
+}
+canvas.addEventListener('pointerup', (e) => {
+  if (nav.free) return;
+  touches.delete(e.pointerId);
+  if (!down) return;
+  if (watch.active) {
+    if (!down.moved && down.button === 0) watch.tap(e);
+    down = null;
+    return;
+  }
+  if (!down.moved && down.button === 1) {
+    const result = trace(e);
+    if (result) {
+      lift = 0;
+      camera.position.sub(controls.target).add(result.hit.point);
+      controls.target.copy(result.hit.point);
+      controls.update();
+      hover(null);
+      placeLights();
+    }
+  } else if (!down.moved && !(down.button === 0 && painting())) {
+    const h = pick(e);
+    if (h) {
+      if (down.button === 2 || tool === 'erase') erase(h);
+      else if (tool === 'house') build(h);
+      hover(pick(e));
+    }
+  }
+  down = null;
+  finish();
+  if (e.pointerType === 'touch') hover(null);
+});
+canvas.addEventListener('pointercancel', (e) => {
+  if (nav.free) return;
+  touches.delete(e.pointerId);
+  if (down && !watch.active) finish();
+  down = null;
+});
+canvas.addEventListener('pointerleave', () => hover(null));
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+controls.addEventListener('end', placeLights);
+
+// ---------- Giao diện ----------
+const TOOLS: Tool[] = ['house', 'road', 'water', 'erase'];
+function setTool(t: Tool): void {
+  tool = t;
+  for (const x of TOOLS) $(x).ariaPressed = String(x === t);
+  $('colors').hidden = t !== 'house';
+  const p = painting(); // khi vẽ đường/kênh: kéo trái để vẽ, kéo phải để xoay
+  controls.mouseButtons.LEFT = p ? null : THREE.MOUSE.ROTATE;
+  controls.mouseButtons.RIGHT = p ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+  controls.touches.ONE = p ? null : THREE.TOUCH.ROTATE;
+}
+const NAMES = [
+  'San hô',
+  'Vàng nắng',
+  'Lam',
+  'Trắng ngà',
+  'Ngọc bích',
+  'Đào',
+  'Lá non',
+  'Tử đinh hương',
+  'Hồng',
+  'Thông',
+];
+const swatches = C.walls.map((hex, n) => {
+  const b = Object.assign(document.createElement('button'), { className: 'sw', title: NAMES[n] });
+  b.setAttribute('aria-label', `Tường ${NAMES[n].toLowerCase()}`);
+  b.style.setProperty('--tone', hex);
+  b.onclick = () => setColor(n);
+  $('colors').append(b);
+  return b;
+});
+function setColor(n: number): void {
+  color = n;
+  swatches.forEach((b, i) => {
+    b.ariaPressed = String(i === n);
+  });
+}
+for (const t of TOOLS) $(t).onclick = () => setTool(t);
+const travel = (ok: boolean) => {
+  if (ok) {
+    const changedGrid = $('grid').ariaPressed !== String(town.irregular);
+    sync();
+    if (changedGrid) frameTown();
+    save();
+    hover(null);
+  }
+};
+$('undo').onclick = () => travel(town.undo());
+$('redo').onclick = () => travel(town.redo());
+$('clear').onclick = () => {
+  town.cells = town.cells.map(() => ({ t: 'water', rooms: [] }));
+  town.commit();
+  sync();
+  save();
+  toast('Đã dọn vịnh. Bấm Hoàn tác nếu muốn lấy lại phố cũ');
+};
+function setSunset(enabled: boolean) {
+  sunset = enabled;
+  $('sunset').ariaPressed = String(sunset);
+  fitHeight();
+  applyNight();
+  renderer.shadowMap.needsUpdate = true;
+}
+$('sunset').onclick = () => {
+  night = 0;
+  $('night').ariaPressed = 'false';
+  setSunset(!sunset);
+};
+$('night').onclick = () => {
+  if (sunset) setSunset(false);
+  night = night ? 0 : 1;
+  $('night').ariaPressed = String(!!night);
+};
+$('sound').onclick = () => {
+  sound.on = !sound.on;
+  $('sound').ariaPressed = String(sound.on);
+};
+$('share').onclick = () => {
+  save();
+  navigator.clipboard.writeText(location.href).then(
+    () => toast('Đã chép link phố của bạn'),
+    () => toast('Không chép được, hãy chép link trên thanh địa chỉ'),
+  );
+};
+addEventListener('keydown', (e) => {
+  if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.code === 'KeyG') {
+      if (!e.repeat) toggleWatch();
+      return;
+    }
+    if (watch.active && e.key === 'Escape') {
+      watch.exit();
+      return;
+    }
+    if (e.code === 'KeyF' || (e.key === 'Escape' && nav.free)) {
+      if (!e.repeat) $('explore').click();
+      return;
+    }
+    if (e.code === 'KeyB') {
+      if (!e.repeat) frameView(true);
+      return;
+    }
+    if (e.key === 'Home') {
+      e.preventDefault();
+      frameTown();
+      return;
+    }
+  }
+  if (nav.free || watch.active) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    travel(e.shiftKey ? town.redo() : town.undo());
+  } else if (!e.metaKey && !e.ctrlKey && TOOLS[+e.key - 1]) setTool(TOOLS[+e.key - 1]);
+});
+addEventListener('hashchange', () => {
+  if (town.load(location.hash.slice(1))) {
+    sync();
+    save();
+  }
+});
+function resize(): void {
+  renderer.setPixelRatio(
+    Math.min(
+      ultra ? Math.max(devicePixelRatio, 2) : devicePixelRatio,
+      ultra ? 2.5 : 2,
+      Math.sqrt((ultra ? 5400000 : 2500000) / (innerWidth * innerHeight)),
+    ),
+  );
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', () => {
+  const ratio = camera.aspect;
+  resize();
+  if (Math.abs(Math.log(ratio / camera.aspect)) > 0.45 && !nav.free && !watch.active)
+    frameView(camera.position.y <= seaEye + 0.05);
+});
+
+// ---------- Bắt đầu ----------
+let stored: string | null = null;
+try {
+  if (!sample) stored = localStorage.getItem(KEY);
+} catch {
+  /* không có lưu trữ */
+}
+if (!town.load(location.hash.slice(1)) && !(stored && town.load(stored))) town.starter();
+resize();
+const seaEye = waterline + 0.65;
+function orbitLimit() {
+  const cosine = (seaEye - controls.target.y) / controls.getDistance();
+  controls.maxPolarAngle = Math.min(Math.PI * 0.61, Math.acos(THREE.MathUtils.clamp(cosine, -1, 1)));
+}
+function frameTown() {
+  frameView(false);
+}
+function frameView(coast: boolean) {
+  watch.exit();
+  nav.setFree(false);
+  const azimuth = controls.getAzimuthalAngle();
+  const corners: THREE.Vector3[] = [];
+  lift = 0;
+  hover(null);
+  const bounds = new THREE.Box3();
+  town.cells.forEach((cell, i) => {
+    if (cell.t === 'water' && !cell.rooms.length) return;
+    if (coast) {
+      // Include parapets, lighthouse lanterns and roof ornaments above the last floor.
+      const box = new THREE.Box3().setFromObject(views[i].group);
+      if (box.isEmpty()) return;
+      bounds.union(box);
+      for (const x of [box.min.x, box.max.x])
+        for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, box.max.y, z));
+      return;
+    }
+    for (const sign of [-1, 1])
+      for (const other of [-1, 1]) {
+        const [x, z] = town.warpOf(i)((sign * S) / 2, (other * S) / 2);
+        const corner = new THREE.Vector3(x, sign < 0 ? waterline : topOf(i) + 1.4, z);
+        bounds.expandByPoint(corner);
+      }
+  });
+  bounds.getCenter(controls.target);
+  controls.target.y *= 0.76;
+  const span = bounds.getSize(new THREE.Vector3());
+  let distance = Math.max(
+    40,
+    (Math.max(span.x + 0.4 * span.z, 15) * 2.95) / camera.aspect,
+    (span.z * 0.58 + span.y * 0.84) * 3.45,
+  );
+  if (coast) {
+    // Fit the skyline along the current bearing, leaving space for its reflection.
+    const back = new THREE.Vector3(Math.sin(azimuth), 0, Math.cos(azimuth));
+    const right = new THREE.Vector3(back.z, 0, -back.x);
+    const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+    const halfWidth = tangent * camera.aspect * 0.84;
+    // Reserve headroom above the highest projected roof, including near towers.
+    const slope = Math.tan(Math.atan(0.8 * tangent) + Math.atan(0.4 * tangent));
+    controls.target.y = seaEye;
+    let leftEdge = 0,
+      rightEdge = 0;
+    distance = 18;
+    for (const corner of corners) {
+      const offset = corner.sub(controls.target);
+      const depth = offset.dot(back);
+      const lateral = offset.dot(right);
+      leftEdge = Math.max(leftEdge, depth - lateral / halfWidth);
+      rightEdge = Math.max(rightEdge, depth + lateral / halfWidth);
+      distance = Math.max(distance, depth + Math.max(2, offset.y / slope));
+    }
+    distance = Math.max(distance, (leftEdge + rightEdge) / 2);
+    controls.target.addScaledVector(right, ((rightEdge - leftEdge) * halfWidth) / 2);
+    let rise = 0;
+    for (const offset of corners) {
+      rise = Math.max(rise, offset.y / (distance - offset.dot(back)));
+    }
+    controls.target.y += distance * Math.tan(Math.atan(rise) / 3);
+    camera.position.copy(controls.target).addScaledVector(back, distance);
+    camera.position.y = seaEye;
+  } else {
+    camera.position.set(-0.43, 0.7, 1).setLength(distance).add(controls.target);
+  }
+  framingLimit = Math.max(135, distance * 1.3);
+  fitHeight();
+  orbitLimit();
+  controls.saveState();
+  controls.reset();
+  camera.updateMatrixWorld();
+}
+frameTown();
+setupUI(frameTown);
+$('coast').onclick = () => frameView(true);
+$('grid').onclick = () => {
+  town.irregular = !town.irregular;
+  pops.clear();
+  sync();
+  finish();
+  hover(null);
+  frameTown();
+  toast(town.irregular ? 'Đã bật lưới bất quy tắc' : 'Đã trở về lưới cũ');
+};
+setTool('house');
+setColor(0);
+$('night').ariaPressed = String(!!night);
+$('sound').ariaPressed = 'true';
+const t0 = performance.now();
+sync();
+save();
+applyNight();
+const bootMs = performance.now() - t0;
+
+let prev = performance.now();
+renderer.setAnimationLoop((now) => {
+  profiler?.begin(now);
+  const dt = step || Math.min(0.05, (now - prev) / 1000);
+  const advancing = motion || step > 0;
+  step = 0;
+  if (spin) controls.rotateLeft(spin * dt);
+  prev = now;
+  if (nightNow !== night) {
+    nightNow = night > nightNow ? Math.min(night, nightNow + dt * 1.2) : Math.max(night, nightNow - dt * 1.2);
+    applyNight();
+  }
+  for (const [i, p] of pops) {
+    // nhà nảy lên khi đặt
+    p.t += dt / 0.45;
+    const done = p.t >= 1,
+      s = done ? 1 : 1 - (1 - p.from) * Math.exp(-6 * p.t) * Math.cos(p.t * 11),
+      xz = done ? 1 : 1 + (1 - s) * 0.12,
+      [x, z] = center(i),
+      g = views[i].group;
+    g.scale.set(xz, s, xz);
+    g.position.set(x * (1 - xz), 0, z * (1 - xz));
+    renderer.shadowMap.needsUpdate = true;
+    if (done) pops.delete(i);
+  }
+  for (let n = dust.length; n--;) {
+    const d = dust[n];
+    d.t += dt / 0.6;
+    d.v.y -= dt * 3;
+    d.m.position.addScaledVector(d.v, dt);
+    d.m.scale.setScalar(Math.max(0, 1 - d.t));
+    if (d.t >= 1) {
+      scene.remove(d.m);
+      dust.splice(n, 1);
+    }
+  }
+  if (lift > 0) {
+    const up = Math.min(lift, Math.max(0.002, lift * dt * 12));
+    lift -= up;
+    controls.target.y += up;
+    camera.position.y += up;
+  }
+
+  const birdsAt = profiler ? performance.now() : 0;
+  flock.animate(advancing ? dt : 0, nightNow, camera);
+  profiler?.elapsed('birdsMs', birdsAt);
+  if (watch.active) watch.follow(advancing);
+  else {
+    if (!nav.free) {
+      // Keep orbiting around the chosen point, right down to the water.
+      orbitLimit();
+    }
+    nav.update(dt);
+    if (!nav.free && camera.position.y < seaEye) {
+      controls.target.y += seaEye - camera.position.y;
+      camera.position.y = seaEye;
+    }
+  }
+  if (lightFocus.distanceToSquared(nav.free ? camera.position : controls.target) > 1) placeLights();
+  const plantsAt = profiler ? performance.now() : 0;
+  for (const view of views)
+    for (const m of view.group.children)
+      if (m instanceof Foliage && m.updateDetail(camera, innerHeight, elapsed)) renderer.shadowMap.needsUpdate = true;
+  profiler?.elapsed('plantsMs', plantsAt);
+  // Keep the placement preview light when it covers most of a close-up.
+  const proximity = THREE.MathUtils.smoothstep(controls.getDistance(), 11, 35);
+  fill.material.opacity = tool === 'erase' ? 0.28 : 0.063 + 0.195 * proximity;
+  cursor.material.opacity = 0.44 + 0.34 * proximity;
+  shadows.focus();
+  const detailAt = profiler ? performance.now() : 0;
+  details.update(camera, views, mats, innerWidth, innerHeight);
+  profiler?.elapsed('facadeMs', detailAt);
+  renderer.info.reset();
+  const visible = cursor.visible && !document.body.classList.contains('photo');
+  cursor.visible = fill.visible = false;
+  if (advancing) elapsed += dt;
+  mats.solid.userData.wind.value = elapsed;
+  harbor.animate(elapsed);
+  const refresh = elapsed - lastEcho > 0.12;
+  if (refresh) lastEcho = elapsed;
+  // Leave the mirror background transparent so the sea shader can blend the horizon.
+  atmosphere.mesh.visible = false;
+  const shadow = renderer.shadowMap.needsUpdate;
+  profiler?.mark('mirror');
+  sea.draw(elapsed * 1000, nightNow, sunset, refresh || pops.size > 0 || renderer.shadowMap.needsUpdate);
+  profiler?.mark('main');
+  atmosphere.mesh.visible = true;
+  atmosphere.update(elapsed, nightNow, sunset);
+  cursor.visible = fill.visible = visible;
+  draw(scene, ultra, nightNow, profiler?.mark);
+  profiler?.end(shadow);
+});
+
+function setTestView(eye: number[], target: number[], fov = 23) {
+  controls.minDistance = 0.3;
+  controls.target.fromArray(target);
+  camera.position.fromArray(eye);
+  camera.fov = fov;
+  camera.near = 0.04;
+  camera.updateProjectionMatrix();
+  controls.update();
+  camera.updateMatrixWorld();
+}
+
+// Reopen a measured angle without touching the saved town or normal controls.
+if (profiling) {
+  const pose = new URLSearchParams(location.search).get('pose')?.split(',').map(Number);
+  if (pose?.length === 6 && pose.every((n) => Number.isFinite(n) && Math.abs(n) < 1000))
+    setTestView(pose.slice(0, 3), pose.slice(3));
+}
+
+if (debug)
+  Object.assign(window, {
+    pho: {
+      bench: profiler && {
+        ...profiler,
+        detail: () => ({
+          built: details.builds,
+          cached: details.cached,
+          transitions: details.transitions,
+          active: views.flatMap((v, i) => (v.detail?.mesh?.visible ? [i] : [])),
+        }),
+        spin: (speed: number) => {
+          spin = speed;
+        },
+        step: (seconds = 1 / 60) => {
+          step = seconds;
+        },
+        view: setTestView,
+        state: () => ({
+          code: town.encode(),
+          eye: camera.position.toArray(),
+          target: controls.target.toArray(),
+          fov: camera.fov,
+          near: camera.near,
+          elapsed,
+          nightNow,
+          sunset,
+          ultra,
+          dpr: devicePixelRatio,
+          viewport: [innerWidth, innerHeight],
+          buffer: [canvas.width, canvas.height],
+          memory: { ...renderer.info.memory },
+          gpuTimer: profiler.gpu,
+        }),
+        edit: (action: 'add' | 'remove' | 'undo' | 'redo' | 'grid', i = 0) => {
+          if (action === 'undo' || action === 'redo') town[action]();
+          else {
+            if (action === 'grid') town.irregular = !town.irregular;
+            else if (action === 'add') town.build(i, town.cells[i].rooms.length, 1);
+            else town.removeRoom(i, town.cells[i].rooms.length - 1);
+            town.commit();
+          }
+          sync();
+        },
+      },
+      // cho kiểm thử tự động
+      project: (x: number, z: number, y: number, dx = 0, dz = 0) => {
+        const [a, b] = town.warpOf(z * N + x)(dx * S, dz * S),
+          v = new THREE.Vector3(a, y, b).project(camera);
+        return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight];
+      },
+      hit: (x: number, y: number) => {
+        const h = pick({ clientX: x, clientY: y });
+        return h && { x: cellX(h.i), z: cellZ(h.i), f: h.f, face: h.face };
+      },
+      cell: (x: number, z: number) => town.cells[z * N + x],
+      features: () => [...new Set(views.flatMap((v) => v.features))],
+      stats: () => ({
+        bootMs: Math.round(bootMs),
+        tris: renderer.info.render.triangles,
+        calls: renderer.info.render.calls,
+      }),
+      birds: () => flock.birds.map((b) => ({ pos: b.pos.toArray(), status: b.status, ridge: b.ridge, fold: b.fold })),
+      night: () => nightNow,
+      rotate: (angle: number) => {
+        controls.rotateLeft(angle);
+        controls.update();
+      },
+      direction: () => camera.getWorldDirection(new THREE.Vector3()).toArray(),
+      focus: () => controls.target.toArray(),
+      camera: () => camera.position.toArray().map((n) => +n.toFixed(1)),
+    },
+  });

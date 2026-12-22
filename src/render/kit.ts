@@ -1,0 +1,261 @@
+import { Foliage, type Plant } from '../environment/garden';
+import { Surface, surfaceMaterial } from './surfaces';
+// Bộ gom hình: mọi mảnh ghép đẩy hình khối có màu đỉnh vào đây, cuối cùng gộp thành 2 mesh.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export type Vec3 = [number, number, number];
+export type Tint = (c: THREE.Color, x: number, y: number, z: number) => void;
+export type Materials = Record<'solid' | 'glow' | 'water', THREE.Material>;
+export type Warp = (x: number, z: number) => [number, number];
+export function makeMaterials() {
+  const water = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    flatShading: true,
+    roughness: 0.48,
+    side: THREE.DoubleSide,
+  });
+  return {
+    solid: surfaceMaterial(),
+    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+    water,
+  };
+}
+export interface AddOptions {
+  p?: Vec3;
+  r?: Vec3;
+  s?: Vec3;
+  surface?: Surface;
+  jitter?: number; // độ lệch màu ngẫu nhiên
+  water?: boolean;
+  glow?: boolean; // phát sáng (đèn, cửa sổ)
+  tint?: Tint; // chỉnh màu theo từng đỉnh
+  matrix?: THREE.Matrix4; // thay cho p/r/s
+}
+
+export function rng(a: number): () => number {
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const V = (a: Vec3) => new THREE.Vector3(...a);
+
+export class Kit {
+  readonly r: () => number;
+  readonly lamps: THREE.Vector3[] = [];
+  private readonly plants: Foliage[] = [];
+  private readonly solid: THREE.BufferGeometry[] = [];
+  private readonly glow: THREE.BufferGeometry[] = [];
+  private readonly water: THREE.BufferGeometry[] = [];
+  private m = new THREE.Matrix4();
+
+  constructor(
+    private readonly seed = 1,
+    private readonly warp?: Warp,
+  ) {
+    this.r = rng(seed);
+  }
+  pick<T>(list: readonly T[]): T {
+    return list[Math.floor(this.r() * list.length)];
+  }
+
+  // Vẽ trong hệ toạ độ con
+  at([x, y, z]: Vec3, ry: number, fn: () => void): void {
+    const old = this.m;
+    this.m = old.clone().multiply(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z));
+    fn();
+    this.m = old;
+  }
+  add(
+    geo: THREE.BufferGeometry,
+    color: string,
+    {
+      p = [0, 0, 0],
+      r = [0, 0, 0],
+      s = [1, 1, 1],
+      surface = Surface.Plain,
+      jitter = 0.05,
+      glow = false,
+      water = false,
+      tint,
+      matrix,
+    }: AddOptions = {},
+  ): void {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    if (!g.hasAttribute('uv'))
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    const base = new THREE.Color(color).multiplyScalar(1 + (this.r() - 0.5) * 2 * jitter);
+    const pos = g.attributes.position,
+      col = new Float32Array(pos.count * 3),
+      c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      c.copy(base);
+      if (tint) tint(c, pos.getX(i), pos.getY(i), pos.getZ(i));
+      c.toArray(col, i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.applyMatrix4(
+      matrix ?? new THREE.Matrix4().compose(V(p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), V(s)),
+    );
+    g.applyMatrix4(this.m);
+    const pattern = new Float32Array(pos.count * 3);
+    if (surface === Surface.Glass || surface === Surface.LitGlass) {
+      const uv = g.attributes.uv;
+      for (let i = 0; i < pos.count; i++) pattern.set([uv.getX(i), uv.getY(i), surface], i * 3);
+    } else if (surface !== Surface.Plain) {
+      // Normalize courses per roof, including the sloped halves at junctions.
+      let eave = Infinity,
+        ridge = -Infinity;
+      if (surface === Surface.Tile) {
+        for (let i = 0; i < pos.count; i++) {
+          eave = Math.min(eave, pos.getY(i));
+          ridge = Math.max(ridge, pos.getY(i));
+        }
+      }
+      const a = new THREE.Vector3(),
+        b = a.clone(),
+        n = a.clone();
+      for (let j = 0; j < pos.count; j += 3) {
+        a.fromBufferAttribute(pos, j);
+        b.fromBufferAttribute(pos, j + 1).sub(a);
+        n.fromBufferAttribute(pos, j + 2)
+          .sub(a)
+          .cross(b);
+        const alongX = Math.abs(n.z) > Math.abs(n.x);
+        for (let v = j; v < j + 3; v++) {
+          const x = pos.getX(v),
+            z = pos.getZ(v);
+          let u = alongX || surface === Surface.Paving ? x : z;
+          let height = surface === Surface.Paving ? z : pos.getY(v);
+          if (surface === Surface.Tile) height = (6 * (height - eave)) / Math.max(0.001, ridge - eave);
+          // Offset by whole tile widths to vary pigments without moving seams.
+          if (surface === Surface.Tile || surface === Surface.Lime) u += (this.seed % 47) * 3.2;
+          pattern.set([u, height, surface], v * 3);
+        }
+      }
+    }
+    g.setAttribute('pattern', new THREE.BufferAttribute(pattern, 3));
+    this.finishGeometry(g);
+    (water ? this.water : glow ? this.glow : this.solid).push(g);
+  }
+
+  // Cache only rigid parts with local UVs (plain trim and glass). Wall and roof
+  // patterns still need to be computed after placement in cell coordinates.
+  static template(draw: (kit: Kit) => void) {
+    const kit = new Kit(73);
+    draw(kit);
+    return mergeGeometries(kit.solid);
+  }
+  stamp(template: THREE.BufferGeometry) {
+    const g = template.clone().applyMatrix4(this.m);
+    this.finishGeometry(g);
+    this.solid.push(g);
+  }
+  private finishGeometry(g: THREE.BufferGeometry) {
+    const pos = g.attributes.position;
+    if (this.warp)
+      for (let i = 0; i < pos.count; i++) {
+        const [x, z] = this.warp(pos.getX(i), pos.getZ(i));
+        pos.setX(i, x);
+        pos.setZ(i, z);
+      }
+    g.computeVertexNormals();
+  }
+  box(w: number, h: number, d: number, p: Vec3, color: string, o: AddOptions = {}): void {
+    this.add(new THREE.BoxGeometry(w, h, d), color, { p, ...o });
+  }
+  // Eight-sided cross-section along X for stone sills, eaves and handrails.
+  beam(w: number, h: number, d: number, p: Vec3, color: string, bevel: number): void {
+    const a = h / 2,
+      b = d / 2,
+      r = Math.min(a, b, bevel);
+    const loop = [
+      [-a + r, -b],
+      [a - r, -b],
+      [a, -b + r],
+      [a, b - r],
+      [a - r, b],
+      [-a + r, b],
+      [-a, b - r],
+      [-a, -b + r],
+    ];
+    const vertices: number[] = [],
+      indices: number[] = [];
+    for (const x of [-w / 2, w / 2]) for (const [y, z] of loop) vertices.push(x, y, z);
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      indices.push(i, j, j + 8, i, j + 8, i + 8);
+      if (i > 0 && i < 7) indices.push(0, j, i, 8, i + 8, j + 8);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geo.setIndex(indices);
+    this.add(geo, color, { p });
+  }
+  rod(a: Vec3, b: Vec3, rad: number, color: string, o: AddOptions = {}): void {
+    const A = V(a),
+      B = V(b),
+      d = B.clone().sub(A),
+      len = d.length();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    this.add(new THREE.CylinderGeometry(rad, rad, len, 6), color, {
+      ...o,
+      matrix: new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)),
+    });
+  }
+  lamp(p: Vec3): void {
+    const v = V(p).applyMatrix4(this.m);
+    if (this.warp) [v.x, v.z] = this.warp(v.x, v.z);
+    this.lamps.push(v);
+  }
+
+  plant(type: Plant, p: Vec3, tone = 0) {
+    const plant = new Foliage(type, tone);
+    const center = V(p).applyMatrix4(this.m);
+    const edge = V(p)
+      .add(new THREE.Vector3(0.5, 0, 0))
+      .applyMatrix4(this.m);
+    for (const v of [center, edge]) if (this.warp) [v.x, v.z] = this.warp(v.x, v.z);
+    edge.sub(center);
+    plant.position.copy(center);
+    plant.rotation.set(0, Math.atan2(-edge.z, edge.x), 0, 'YXZ');
+    if (type === 'flowers') plant.scale.x = edge.length() * 2;
+    this.plants.push(plant);
+  }
+  build(mats: Materials): THREE.Group {
+    const group = new THREE.Group();
+    for (const key of ['solid', 'glow', 'water'] as const) {
+      if (!this[key].length) continue;
+      const mesh = new THREE.Mesh(mergeGeometries(this[key]), mats[key]);
+      mesh.castShadow = key === 'solid';
+      mesh.receiveShadow = key !== 'glow';
+      group.add(mesh);
+    }
+    for (const plant of this.plants) group.add(plant);
+    return group;
+  }
+}
+
+// Uốn trục x thành cung tròn: thử khả năng bẻ mảnh ghép theo lưới méo.
+export function bendPoint(x: number, z: number, k: number): [number, number] {
+  if (k < 1e-4) return [x, z];
+  const R = 1 / k,
+    a = x * k;
+  return [(R + z) * Math.sin(a), (R + z) * Math.cos(a) - R];
+}
+export function bendGroup(group: THREE.Group, k: number): void {
+  for (const mesh of group.children) {
+    if (!(mesh instanceof THREE.Mesh)) continue;
+    const src = (mesh.userData.flat ??= mesh.geometry.attributes.position.array.slice()) as Float32Array,
+      at = mesh.geometry.attributes.position;
+    for (let i = 0; i < src.length; i += 3) {
+      const [x, z] = bendPoint(src[i], src[i + 2], k);
+      at.setXYZ(i / 3, x, src[i + 1], z);
+    }
+    at.needsUpdate = true;
+    mesh.geometry.computeBoundingSphere();
+  }
+}

@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Vịnh Mây</title>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        color: #24455a;
+        background: #81bcc3;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      .bar,
+      #options {
+        position: fixed;
+        display: flex;
+        align-items: center;
+        background: #fffaf0ed;
+        border-radius: 24px;
+        box-shadow: 0 4px 14px #14394324;
+        padding: 4px;
+      }
+      #tools {
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+      }
+      #menu {
+        right: 18px;
+        top: 18px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        border: none;
+        background: transparent;
+        border-radius: 24px;
+        padding: 0;
+        min-width: 44px;
+        min-height: 44px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #e7e4da;
+      }
+      button[aria-pressed='true']:not(.sw),
+      button[aria-expanded='true'] {
+        background: #244960;
+        color: #fff;
+      }
+      button:disabled {
+        opacity: 0.32;
+        cursor: default;
+      }
+      button:focus-visible {
+        outline: 2px solid #244960;
+      }
+      svg {
+        display: block;
+        margin: auto;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.75;
+        width: 22px;
+        height: 22px;
+      }
+      #options {
+        right: 18px;
+        top: 78px;
+        max-height: calc(100dvh - 104px);
+        overflow-y: auto;
+        flex-direction: column;
+        border-radius: 18px;
+      }
+      #options button {
+        width: 100%;
+        text-align: left;
+        padding: 0 16px;
+      }
+      #birdBar {
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        display: none;
+        gap: 2px;
+        white-space: nowrap;
+        border-radius: 30px;
+      }
+      .watching:not(.photo) #birdBar {
+        display: flex;
+      }
+      .watching :is(#tools, #colors, #undo, #redo, #clear, #grid) {
+        display: none;
+      }
+      #birdInfo {
+        min-width: 88px;
+        text-align: center;
+        line-height: 1.3;
+      }
+      #birdName {
+        font-size: 13px;
+        font-weight: 650;
+      }
+      #birdState {
+        font-size: 12px;
+        color: #526a76;
+      }
+      #birdAction {
+        background: #244960;
+        color: white;
+        padding: 0 15px;
+      }
+      #scatter {
+        color: #be562d;
+      }
+      @media (max-width: 460px) {
+        #birdBar {
+          gap: 0;
+        }
+        #birdBar button {
+          min-width: clamp(30px, 9.4vw, 44px);
+        }
+        #birdAction {
+          padding: 0 10px;
+          font-size: 13px;
+        }
+      }
+      #navigation {
+        display: none;
+        left: 50%;
+        bottom: 18px;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: calc(100vw - 32px);
+        padding-left: 16px;
+        gap: 12px;
+        font-size: 13px;
+      }
+      #navigation button {
+        flex: none;
+        padding: 0 14px;
+        color: white;
+        background: #244960;
+      }
+      .exploring:not(.photo) #navigation {
+        display: flex;
+      }
+      .exploring canvas {
+        cursor: crosshair;
+      }
+      .exploring :is(#tools, #colors, #undo, #redo, #clear, #grid),
+      .touch-help {
+        display: none;
+      }
+      @media (pointer: coarse) {
+        .touch-help {
+          display: inline;
+        }
+        .mouse-help {
+          display: none;
+        }
+      }
+      #colors {
+        left: 18px;
+        top: 50%;
+        transform: translateY(-50%);
+        flex-direction: column;
+      }
+      .sw:after {
+        content: '';
+        display: block;
+        width: 28px;
+        height: 28px;
+        margin: auto;
+        border-radius: 50%;
+        background: var(--tone);
+        box-shadow: inset 0 -2px 0 #16234225;
+      }
+      .sw[aria-pressed='true']:after {
+        box-shadow:
+          0 0 0 3px #fffaf0,
+          0 0 0 5px #25455a;
+      }
+      #hint,
+      #toast {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #244960dd;
+        color: white;
+        border-radius: 20px;
+        padding: 8px 14px;
+        pointer-events: none;
+        width: max-content;
+        max-width: 78vw;
+        text-align: center;
+        font-size: 13px;
+      }
+      #hint {
+        top: 18px;
+        animation: hide 1s 4s forwards;
+      }
+      @keyframes hide {
+        to {
+          opacity: 0;
+        }
+      }
+      #toast {
+        top: 82px;
+        opacity: 0;
+        transition: opacity 0.25s;
+      }
+      #toast.on {
+        opacity: 1;
+      }
+      [hidden],
+      .photo .bar,
+      .photo #options,
+      .photo #hint,
+      .photo #toast {
+        display: none !important;
+      }
+      #exit {
+        display: none;
+        position: fixed;
+        right: 12px;
+        bottom: 12px;
+        background: #fff9;
+      }
+      .photo #exit {
+        display: block;
+        opacity: 0;
+      }
+      .photo #exit:hover,
+      .photo #exit:focus-visible {
+        opacity: 0.8;
+      }
+      @media (pointer: coarse) {
+        .photo #exit {
+          opacity: 0.4;
+        }
+      }
+      @media (max-width: 1000px) {
+        #hint {
+          top: 78px;
+        }
+        #menu {
+          right: 10px;
+          top: 10px;
+        }
+      }
+      @media (max-width: 600px), (max-height: 535px) {
+        #colors {
+          left: 50%;
+          top: auto;
+          bottom: 76px;
+          transform: translateX(-50%);
+          flex-direction: row;
+          max-width: calc(100vw - 32px);
+          overflow: auto;
+          scrollbar-width: none;
+        }
+        #tools {
+          bottom: 12px;
+        }
+        #hint {
+          font-size: 12px;
+        }
+      }
+      @media (max-height: 535px) {
+        #colors {
+          bottom: 10px;
+          left: 10px;
+          transform: none;
+          max-width: calc(100vw - 232px);
+        }
+        #tools {
+          bottom: 10px;
+          left: auto;
+          right: 10px;
+          transform: none;
+        }
+        #hint {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="menu" class="bar">
+      <button id="birds" title="Ngắm hải âu · G" aria-pressed="false"></button>
+      <button id="explore" title="Camera tự do · F" aria-pressed="false"></button>
+      <button id="undo" title="Hoàn tác"></button><button id="redo" title="Làm lại"></button>
+      <button id="night" title="Ban đêm"></button
+      ><button id="more" title="Tuỳ chọn" aria-expanded="false" aria-controls="options"></button>
+    </div>
+    <div id="birdBar" class="bar" role="group" aria-label="Ngắm hải âu">
+      <button id="birdBack" title="Con trước"></button>
+      <div id="birdInfo">
+        <div id="birdName"></div>
+        <div id="birdState"></div>
+      </div>
+      <button id="birdNext" title="Con tiếp theo"></button>
+      <button id="birdAction">Cất cánh</button>
+      <button id="birdPause" title="Tạm dừng chuyển động"></button>
+      <button id="birdResume" title="Tiếp tục chuyển động" hidden></button>
+      <button id="scatter" title="Cho cả đàn tung cánh"></button>
+      <button id="birdClose" title="Dừng ngắm chim · Esc"></button>
+    </div>
+    <div id="navigation" class="bar">
+      <span class="mouse-help">Bấm sân để đến · Kéo để nhìn · WASD di chuyển · Q/E hạ/nâng · F thoát</span>
+      <span class="touch-help">Chạm sân để đến · Kéo để nhìn · Hai ngón để di chuyển · Chạm la bàn để thoát</span>
+      <button id="overview">Toàn vịnh</button>
+    </div>
+    <div id="options" hidden>
+      <button id="sunset">Hoàng hôn</button><button id="ultra">Đồ hoạ Ultra</button
+      ><button id="motion">Chuyển động</button><button id="grid">Lưới bất quy tắc</button
+      ><button id="coast">Góc sát biển · B</button><button id="frame">Xem toàn vịnh · Home</button
+      ><button id="photo">Ẩn giao diện · H</button><button id="sound">Âm thanh</button
+      ><button id="share">Chép link</button><button id="clear">Dọn sạch</button>
+    </div>
+    <button id="exit" title="Hiện giao diện">✕</button>
+    <div id="toast" role="status"></div>
+    <div id="hint">Bấm để xây · Chuột phải để dỡ · Shift + bấm để đổi tâm · F để đi tự do</div>
+    <div id="tools" class="bar">
+      <button id="house" title="Xây nhà"></button><button id="road" title="Lát bến"></button
+      ><button id="water" title="Mở kênh"></button><button id="erase" title="Dỡ bỏ"></button>
+    </div>
+    <div id="colors" class="bar"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

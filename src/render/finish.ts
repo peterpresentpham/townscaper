@@ -1,0 +1,122 @@
+import { waterline } from '../environment/sea';
+import { createBloom } from './bloom';
+import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+
+// Dùng lại chiều sâu của cảnh để vẽ viền và bóng ở các khe, không dựng lại phố.
+export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
+  const target = new THREE.WebGLRenderTarget(1, 1, {
+    samples: 2,
+    depthTexture: new THREE.DepthTexture(1, 1),
+    type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType,
+  });
+  const glow = createBloom(renderer, target.texture.type);
+  const quad = new FullScreenQuad(
+    new THREE.ShaderMaterial({
+      uniforms: {
+        high: { value: true },
+        night: { value: 0 },
+        small: { value: glow.small },
+        medium: { value: glow.medium },
+        wide: { value: glow.wide },
+        paint: { value: target.texture },
+        depthMap: { value: target.depthTexture },
+        waterHeight: { value: waterline },
+        eye: { value: camera.matrixWorld },
+        inverseProjection: { value: camera.projectionMatrixInverse },
+        pixel: { value: new THREE.Vector2() },
+      },
+      depthTest: false,
+      depthWrite: false,
+      vertexShader: `
+      varying vec2 vUv;
+      void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }
+    `,
+      fragmentShader: `
+      varying vec2 vUv;
+      uniform sampler2D paint, depthMap,small,medium,wide;
+      uniform bool high;
+      uniform float night;
+      uniform mat4 inverseProjection,eye;
+      uniform float waterHeight;
+      uniform vec2 pixel;
+      float distanceAt(vec2 uv){
+        float z = texture2D(depthMap, uv).r * 2. - 1.;
+        return 1. / (inverseProjection[2].w * z + inverseProjection[3].w);
+      }
+      void main(){
+        float d = distanceAt(vUv);
+        float unit = 2. * inverseProjection[1].y * d * pixel.y;
+        // At grazing angles the continuous water surface spans many depth units per
+        // pixel. Reconstruct its height to keep ink on architecture, not the horizon.
+        vec3 viewRay=(inverseProjection*vec4(vUv*2.-1.,1.,1.)).xyz;
+        float worldY=eye[3].y + d*(mat3(eye)*viewRay).y;
+        bool seaPixel=abs(worldY-waterHeight)<.004+.00012*d;
+        float closeUp=1.-smoothstep(.003,.013,unit);
+        float ink = 0., shade = 0., fold=0.;
+        // Cặp mẫu đối xứng triệt tiêu độ dốc trên mặt phẳng.
+        int taps=high?16:8;
+        for(int i=0; i<16; i++){
+          if(i>=taps)break;
+          float a = float(i)*2.39996323;
+          vec2 dir = vec2(cos(a), sin(a)) * pixel;
+          if(i<4 && !seaPixel){
+            float aDepth=distanceAt(vUv+dir*1.12)-d;
+            float bDepth=distanceAt(vUv-dir*1.12)-d;
+            ink=max(ink,max(aDepth,bDepth));
+            // Signed slope change identifies sharp creases without a normal pass.
+            fold=max(fold,abs(atan(aDepth/unit)+atan(bDepth/unit)));
+          }
+          // Distribute samples inside the footprint instead of stacking them on its rim.
+          float fraction=(float(i)+.55)/float(taps);
+          float radius=min(1.18,unit*mix(64.,26.,closeUp));
+          float r=max(1.5*unit,radius*fraction);
+          vec2 offset = dir * r / unit;
+          vec2 border=min(vUv,1.-vUv);
+          if(any(greaterThan(abs(offset),border))) continue;
+          vec2 delta = d - vec2(distanceAt(vUv + offset), distanceAt(vUv - offset));
+          vec2 slope = delta / sqrt(delta * delta + r*r);
+          slope *= 1. - smoothstep(.7, 2., max(abs(delta.x), abs(delta.y)));
+          shade += max(0., slope.x + slope.y - .08)*(1.-.72*fraction*closeUp);
+        }
+        vec3 c = texture2D(paint, vUv).rgb;
+        if(high && closeUp>0.){
+          vec3 crossSum=texture2D(paint,vUv+vec2(pixel.x,0.)).rgb+texture2D(paint,vUv-vec2(pixel.x,0.)).rgb
+            +texture2D(paint,vUv+vec2(0.,pixel.y)).rgb+texture2D(paint,vUv-vec2(0.,pixel.y)).rgb;
+          c+=clamp(c-.25*crossSum,-.16*c,.16*c)*.48*closeUp;
+        }
+        c *= exp(-shade * (high?vec3(.113,.097,.078):vec3(.148,.12,.096)));
+        float contour=max(smoothstep(3.*unit,9.*unit,ink),.48*smoothstep(.8,1.6,fold));
+        if(high){
+          vec3 halo=.39*texture2D(small,vUv).rgb+.37*texture2D(medium,vUv).rgb+.24*texture2D(wide,vUv).rgb;
+          c+=halo*mix(.16,.54,night)*(1.-.62*closeUp);
+          vec2 edge=vUv-.5;
+          c*=1.-.37*dot(edge,edge);
+          c+=vec3(.003,.004,.008)*(1.-smoothstep(0.,.24,max(c.r,c.g)));
+        }
+        gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        // Tone map first so bright trim retains a fine coloured contour.
+        gl_FragColor.rgb*=1.-contour*vec3(.73,.67,.54)*mix(1.,.76,night);
+        #include <colorspace_fragment>
+      }
+    `,
+    }),
+  );
+  const size = new THREE.Vector2();
+  return (scene: THREE.Scene, high: boolean, night: number, mark?: (pass: string) => void) => {
+    const u = (quad.material as THREE.ShaderMaterial).uniforms;
+    u.high.value = high;
+    u.night.value = night;
+    renderer.getDrawingBufferSize(size);
+    target.setSize(size.x, size.y);
+    (quad.material as THREE.ShaderMaterial).uniforms.pixel.value.set(1 / size.x, 1 / size.y);
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    mark?.('bloom');
+    if (high) glow.render(target, night);
+    mark?.('finish');
+    renderer.setRenderTarget(null);
+    quad.render(renderer);
+  };
+}
