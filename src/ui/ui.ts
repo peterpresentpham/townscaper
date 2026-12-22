@@ -1,5 +1,8 @@
+import { setupLanguage } from './language';
+
 const icons: Record<string, string> = {
   birds: 'M2 7q5 -1 10 6 4 -7 10 -6 -5 2 -8 8l-2 2 -2 -2 Q7 9 2 7Z',
+  birdAction: 'M12 4v15M6 13l6 6 6-6',
   birdPause: 'M8 5v14M16 5v14',
   birdResume: 'M6 4l13 8-13 8Z',
   birdNext: 'M9 6l6 6-6 6',
@@ -19,13 +22,13 @@ const icons: Record<string, string> = {
   erase: 'M3 14 14 3l7 7-10 10H9ZM7 10l7 7m-4 3h11',
 };
 export function setupUI(frame: () => void) {
-  if (matchMedia('(pointer: coarse)').matches)
-    document.getElementById('hint')!.textContent = 'Chạm để xây · Kéo để xoay · Hai ngón để dời, chụm để phóng to';
   const el = (id: string) => document.getElementById(id)!;
+  if (matchMedia('(pointer: coarse)').matches) el('hint').dataset.text = 'hintTouch';
+  setupLanguage(el('language'));
   for (const [id, path] of Object.entries(icons)) {
     const button = el(id);
-    button.setAttribute('aria-label', button.title);
-    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>';
+    (button.querySelector('.icon') ?? button).innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + path + '"/></svg>';
   }
   function options(open: boolean) {
     el('options').hidden = !open;

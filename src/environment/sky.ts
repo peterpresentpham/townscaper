@@ -1,31 +1,27 @@
 import * as THREE from 'three';
-import { rng } from '../render/kit';
+import type { Clouds } from './clouds';
 import type { Air } from './lighting';
+import { drawMilkyWay } from './milkyWay';
+import { createNightSky, nightGLSL } from './nightSky';
+import { airGLSL, cloudColourGLSL, cloudsGLSL, horizonGLSL } from './skyColour';
+import type { SkyMood } from './skyMood';
+import { createStars } from './stars';
 
-// Both shaders approach the same colour at grazing angles.
-export const horizonGLSL = `
-  uniform vec3 sunSide, haze;
-  uniform float overcast;
-  vec3 seaMist(vec3 direction, float dusk, float night) {
-    float west = max(0., dot(direction, sunSide));
-    vec3 amber = mix(vec3(.47,.235,.255), vec3(1.26,.55,.22), pow(west,4.));
-    vec3 clear = mix(mix(vec3(.118,.325,.386), amber, dusk), vec3(.028,.058,.112), night);
-    return mix(clear, haze, .85*overcast);
-  }
-`;
-
-export function createSky(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-  // Sample a small repeating noise volume by direction, avoiding longitude seams and polar distortion.
-  const random = rng(9204);
-  const voxels = new Uint8Array(64 ** 3);
-  for (let i = 0; i < voxels.length; i++) voxels[i] = random() * 256;
-  const volume = new THREE.Data3DTexture(voxels, 64, 64, 64);
-  volume.format = THREE.RedFormat;
-  volume.wrapS = volume.wrapT = volume.wrapR = THREE.RepeatWrapping;
-  volume.magFilter = volume.minFilter = THREE.LinearFilter;
-  volume.needsUpdate = true;
+export function createSky(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.PerspectiveCamera,
+  clouds: Clouds,
+  mood: SkyMood,
+  milkyWay: Parameters<typeof createNightSky>[1],
+) {
+  const nightSky = createNightSky(drawMilkyWay(renderer, clouds.noise), milkyWay);
   const uniforms = {
-    field: { value: volume },
+    ...clouds.uniforms,
+    ...clouds.rays,
+    ...nightSky.uniforms,
+    ...mood.uniforms,
+    noise: { value: clouds.noise },
     inverseProjection: { value: camera.projectionMatrixInverse },
     eye: { value: camera.matrixWorld },
     seconds: { value: 0 },
@@ -34,6 +30,7 @@ export function createSky(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     sunSide: { value: new THREE.Vector3() },
     haze: { value: new THREE.Color() },
     overcast: { value: 0 },
+    sunPower: { value: 1 },
     mist: { value: 0 },
     rainbow: { value: 0 },
     sunDir: { value: new THREE.Vector3() },
@@ -51,74 +48,112 @@ export function createSky(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       }
     `,
     fragmentShader: `
+      precision highp sampler3D;
       varying vec3 sight;
-      uniform highp sampler3D field;
-      uniform float seconds, night, dusk, mist, rainbow;
+      uniform sampler3D noise;
+      uniform float seconds, night, dusk, mist, rainbow, ice, scales, galaxy;
+      uniform sampler2D raysBefore, raysAfter;
       uniform vec3 sunDir, moonDir;
+      uniform mat4 inverseProjection;
       ${horizonGLSL}
-      float noiseAt(vec3 p) {
-        vec3 f=fract(p);
-        p=floor(p)+f*f*(3.-2.*f);
-        return texture(field,(p+.5)/64.).r;
+      ${cloudsGLSL}
+      ${cloudColourGLSL}
+      ${nightGLSL}
+      ${airGLSL}
+      // High ice clouds: long combed streaks far above the rest.
+      float streaks(vec3 d, float h){
+        vec2 p=d.xz/(h+.11);
+        p=mat2(.86,.51,-.51,.86)*p+seconds*vec2(.0011,.0003);
+        p+=.22*(texture(noise,vec3(p*.09,.1)).ra-.5);
+        float comb=texture(noise,vec3(p*vec2(.055,.42),.35)).a*.6+texture(noise,vec3(p*vec2(.16,1.3),.6)).a*.4;
+        float patch_=smoothstep(.47,.68,texture(noise,vec3(p*.05,.85)).a);
+        return patch_*smoothstep(.40,.72,comb)*smoothstep(.02,.2,h);
       }
-      float vapour(vec3 p) {
-        mat3 turn=mat3(.8,.6,0., -.48,.64,.6, .36,-.48,.8);
-        float total=0., weight=.51;
-        for(int i=0;i<6;i++) {
-          total+=weight*noiseAt(p);
-          p=turn*p*2.08+vec3(4.6,13.1,7.2);
-          weight*=.5;
-        }
-        return total;
+      vec3 raysAt(vec2 spot){
+        return mix(textureLod(raysBefore,spot,0.),textureLod(raysAfter,spot,0.),cloudFade).rgb;
       }
-      float flattenedLayer(vec3 d, vec3 wind) {
-        vec3 p=d*vec3(4.,23.,4.)-wind*1.64;
-        return smoothstep(.47,.87,.65*noiseAt(p)+.35*noiseAt(p*2.65));
+      // Small high clouds in rows, thickest in the middle of a patch and torn at its edge.
+      vec2 scalesAt(vec3 d, float h){
+        vec2 p=d.xz/(h+.09);
+        p=mat2(.62,-.78,.78,.62)*p+seconds*vec2(.0016,.0007);
+        float field=texture(noise,vec3(p*.045,.22)).a;
+        p+=.35*(texture(noise,vec3(p*.12,.4)).ra-.5);
+        float cell=texture(noise,vec3(p*vec2(.34,.20),.66)).r*.62+texture(noise,vec3(p*vec2(.62,.42),.18)).g*.38;
+        float there=smoothstep(.50,.66,field)*smoothstep(.05,.24,h);
+        float body=smoothstep(.62-.22*there,.86-.22*there,cell)*there;
+        return vec2(body,smoothstep(.5,.85,cell));
       }
       void main(){
         vec3 d=normalize(sight);
         float h=max(0.,d.y);
-        float bank=smoothstep(0.,.21,h);
-        float zenith=smoothstep(.12,.88,h);
-        // Pass overhead while sun and moon change places, where the two would cancel out.
-        vec3 lightDir=normalize(mix(sunDir,moonDir,night)+vec3(0.,4.*night*(1.-night),0.));
-        float facing=max(0.,dot(d,sunDir));
-        vec3 blue=mix(vec3(.302,.58,.726),vec3(.08,.285,.63),zenith);
-        vec3 violet=mix(vec3(.72,.35,.34),vec3(.14,.12,.33),zenith);
-        vec3 air=mix(mix(blue,violet,dusk),mix(vec3(.013,.03,.083),vec3(.003,.008,.034),zenith),night);
-        vec3 col=mix(seaMist(d,dusk,night),air,bank);
-        col=mix(col,haze*(.8+.3*zenith),.8*overcast*bank);
-        col+=vec3(1.,.79,.52)*(1.-night)*(1.-.92*overcast)*smoothstep(.0,.055,h)*(.23*pow(facing,12.)+1.6*pow(facing,300.));
-        float moonlit=dot(d,moonDir);
-        col+=vec3(.62,.72,.95)*night*(1.-.95*overcast)*smoothstep(0.,.055,h)*
-          (.9*smoothstep(.99955,.9997,moonlit)+.10*pow(max(0.,moonlit),220.));
+        d=normalize(vec3(d.x,h,d.z));
+        float fair=1.-overcast, sunFacing=dot(d,sunDir), lit=1.-night;
+        vec3 horizon=seaMist(d,dusk,night);
+        vec3 air=mix(horizon,airAt(d,h),smoothstep(0.,.17,h));
+        air=mix(air,haze*(.8+.3*smoothstep(.12,.88,h)),.85*overcast*smoothstep(0.,.17,h));
+
+        // Pull the edges of the picture about, so clouds stay crisp at any zoom.
+        vec3 ripple=vec3(texture(noise,d*2.6+seconds*.0007).g,texture(noise,d*2.6+.37).g,texture(noise,d*2.6+.71).g)-.5;
+        vec3 finer=vec3(texture(noise,d*5.).b,texture(noise,d*5.+.37).b,texture(noise,d*5.+.71).b)-.5;
+        vec4 c=cloudsAt(normalize(d+(ripple*.009+finer*.0022)*smoothstep(0.,.1,h)));
+        float solid=smoothstep(.06,.88,c.a)*smoothstep(0.,.03,h);
+
+        vec3 col=air;
+        float low=smoothstep(-.02,.03,d.y);
+        vec3 warm=mix(vec3(1.,.86,.62),vec3(1.3,.46,.13),dusk);
+        float facing=max(0.,sunFacing);
+        // The air itself glows round the sun, ever brighter towards it.
+        col+=warm*lit*fair*low*(.02*pow(facing,4.)+.11*pow(facing,22.)+.42*pow(facing,150.));
+        if(night>.001 && h>.004){
+          vec3 lights=galaxyAt(d)*smoothstep(.0,.13,h)+streakAt(d);
+          col+=lights*night*fair;
+          vec3 moon=moonAt(d,moonDir);
+          col+=moon*night*(1.-.95*overcast)*low;
+        }
+        vec2 fleece=scales>.01&&h>.03?scalesAt(d,h)*vec2(min(1.,scales)*fair*(1.-.6*night),1.):vec2(0.);
+        vec3 wool=mix(mix(vec3(.62,.76,.93),vec3(1.5,1.45,1.36),fleece.y),
+          evening(mix(vec3(.50,.27,.47),mix(vec3(1.15,.45,.42),vec3(1.9,.72,.24),pow(.5+.5*sunFacing,2.)),fleece.y)),dusk);
+        col=mix(col,mix(wool,vec3(.05,.07,.13),night),fleece.x*.72);
+        float thin=streaks(d,h)*min(1.,ice)*fair*(1.-.75*night);
+        vec3 iceLight=mix(vec3(1.25,1.3,1.35),mix(vec3(.95,.42,.52),vec3(1.9,.8,.36),pow(.5+.5*sunFacing,2.)),dusk);
+        col=mix(col,mix(iceLight,vec3(.07,.09,.16),night),thin*(.5+.25*max(0.,ice-1.)));
+        col+=warm*lit*fair*low*(9.*smoothstep(.99930,.9997,sunFacing)+1.6*pow(facing,900.));
+
         // Colours of the rainbow lie around the point opposite the sun.
         float ring=(acos(clamp(dot(d,-sunDir),-1.,1.))-.66)/.07;
         vec3 bow=max(vec3(0.),1.-abs(vec3(ring)-vec3(.82,.5,.2))*vec3(3.4,3.,3.4));
-        col+=bow*rainbow*(1.-night)*.34*smoothstep(0.,.05,h);
-        vec3 wind=vec3(.034,.001,.013)*seconds;
-        vec3 p=d*vec3(5.6,9.4,5.6)+vec3(12.45,4.2,31.7)-wind;
-        float wisps=flattenedLayer(d,wind);
-        float density=vapour(p);
-        float cover=smoothstep(.455-.2*overcast,.504-.13*overcast,density)*smoothstep(.023,.19,h);
-        float shine=clamp(.45+3.8*(density-vapour(p+lightDir*.24)),0.,1.);
-        float rim=1.-smoothstep(.48,.53,density);
-        vec3 shade=mix(vec3(.29,.49,.57),vec3(.34,.19,.28),dusk);
-        vec3 lit=mix(vec3(1.26,1.4,1.36),vec3(1.75,.72,.33),dusk);
-        vec3 clouds=mix(shade,lit,clamp(.54*shine+.47*rim,0.,1.));
-        clouds=mix(clouds,vec3(.026,.046,.095)+vec3(.037,.052,.082)*shine,night);
-        clouds=mix(clouds,haze*(.62+.62*shine),.88*overcast);
-        col=mix(col,lit,.16*wisps*bank*(1.-night)*(1.-overcast));
-        col=mix(col,clouds,cover*.86);
-        // Tiny groups of stars remain fixed as the cloud bank moves.
-        if(night>.001 && h>.015) {
-          vec3 cell=d*82.;
-          vec3 seed=floor(cell);
-          vec3 scatter=vec3(noiseAt(seed),noiseAt(seed+7.),noiseAt(seed+17.))-.5;
-          float radius=length(fract(cell)-.5-.6*scatter);
-          float point=1.-smoothstep(.012,.103,radius);
-          col+=vec3(.57,.66,.89)*point*night*bank*(1.-cover);
+
+        if(solid>.001){
+          float toLight=mix(sunFacing,dot(d,moonDir),night);
+          vec3 cloud=cloudColour(c.rgb/max(c.a,.004),solid,toLight,horizon,dusk,night);
+          col=mix(col,cloud,solid);
         }
+        // Sunbeams. The first fan out from the sun through the gaps between clouds.
+        vec2 spot=cloudSpot(d);
+vec3 rays=raysAt(spot);
+        float up=smoothstep(-.12,.03,sunDir.y)*lit*fair*low;
+        float fan=smoothstep(.25,1.,rays.r);
+        col+=mix(vec3(1.,.88,.66),vec3(1.3,.55,.20),dusk)*up*fan*fan*mix(.20*pow(facing,9.),.42*pow(facing,6.),dusk);
+        // Fine streaks round the sun itself, slowly turning into one another.
+        vec3 side=normalize(cross(sunDir,vec3(0.,1.,.001))), top=cross(side,sunDir);
+        vec2 round_=normalize(vec2(dot(d,side),dot(d,top))+1e-5);
+        float streak=.6*texture(noise,vec3(round_*.30+.41,seconds*.004)).g+.4*texture(noise,vec3(round_*.52+.63,.5+seconds*.006)).b;
+        streak=smoothstep(.36,.84,streak);
+        col+=warm*up*fan*streak*(.30*pow(facing,16.)+.13*pow(facing,5.))*(1.-.5*dusk);
+        // The others fall from the clouds to the sea, bright against the shadows between them.
+        float steep=up*smoothstep(.10,.34,sunDir.y)*min(1.,rays.b*2.2)*smoothstep(0.,.06,h);
+        if(steep>.005){
+          float around=0.;
+          for(int i=1;i<=3;i++){
+            vec2 aside=vec2(.012*float(i*i),0.);
+            around+=raysAt(spot+aside).g+raysAt(spot-aside).g;
+          }
+          // A sky without shadows has no visible beams either.
+          float broken=1.-around/6., beam=rays.g*rays.g;
+          col*=1.-.58*steep*(1.-beam)*(.45+.55*facing);
+          col+=warm*steep*beam*smoothstep(.04,.55,broken)*(.12+.95*pow(facing,3.));
+        }
+        col+=bow*rainbow*lit*.34*smoothstep(0.,.05,h);
         col=mix(col,haze,mist*(1.-.5*smoothstep(.05,.8,h)));
         gl_FragColor=vec4(col,1.);
       }
@@ -128,9 +163,27 @@ export function createSky(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 100;
   scene.add(mesh);
+  const veil = { value: 1 },
+    { seconds, night, moonDir } = uniforms;
+  const stars = createStars(scene, clouds, { ...nightSky.uniforms, seconds, night, moonDir, veil });
+  const size = new THREE.Vector2();
   return {
-    mesh,
-    update(time: number, { day, weather, haze }: Air) {
+    uniforms,
+    get galaxy() {
+      return nightSky.uniforms.galaxy.value;
+    },
+    /** The mirror of the sea draws the town alone. */
+    show(on: boolean) {
+      mesh.visible = on;
+      stars.points.visible = on && uniforms.night.value > 0.01;
+    },
+    update(time: number, air: Air) {
+      const { day, weather, haze } = air;
+      mood.update(time, day.night);
+      nightSky.update(time, day.night);
+      clouds.update(time, air, nightSky.uniforms.galaxy.value);
+      stars.update(renderer.getDrawingBufferSize(size).y);
+      veil.value = (1 - weather.overcast) * (1 - weather.mist);
       uniforms.seconds.value = time;
       uniforms.night.value = day.night;
       uniforms.dusk.value = day.dusk;
@@ -139,6 +192,8 @@ export function createSky(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
       uniforms.sunSide.value.copy(day.sun).setY(0).normalize();
       uniforms.haze.value.copy(haze);
       uniforms.overcast.value = weather.overcast;
+      // Hardly any moonlight reaches the clouds on a Milky Way night.
+      uniforms.sunPower.value = day.strength * (1 - 0.55 * nightSky.uniforms.galaxy.value);
       uniforms.mist.value = weather.mist;
       uniforms.rainbow.value = weather.rainbow;
     },

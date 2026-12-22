@@ -1,11 +1,22 @@
 import type { Cell } from '../core/cell';
 import { hash } from '../core/grid';
 import type { Town } from '../core/town';
+import { paintFor } from './paint';
 import { CORNER_CUT, isCut, wallFrame } from './walls';
 
 // Half width an opening needs beside its axis, including sill, shutters, awning or doorstep.
 const ROOM = { window: 0.42, wide: 0.6, door: 0.63 };
 const LAMP_GAP = 0.62; // smallest offset that leaves the lamp clear between door and window
+
+/** Outline of a window. `twin` is two small arches under one, as in Venice. */
+export type Shape = 'square' | 'arch' | 'point' | 'twin' | 'round';
+/** Height of the straight part, below any arch. A round window keeps the height of a square one. */
+const SPRING: Record<Shape, number> = { square: 0.76, arch: 0.6, point: 0.48, twin: 0.6, round: 0.76 };
+/** Every house keeps to one kind of window. */
+function shapeOf(i: number): Shape {
+  const n = hash(i, 131);
+  return n < 0.42 ? 'square' : n < 0.68 ? 'arch' : n < 0.84 ? 'point' : 'twin';
+}
 
 export const isStreet = (c?: Cell) => c?.t === 'road' || c?.t === 'bridge';
 
@@ -29,6 +40,8 @@ export function frontOf(town: Town, i: number, f: number): number {
 // the opening as their datum. No random stream is consumed by the layout.
 export function floorLayout(town: Town, i: number, f: number) {
   const front = f ? -1 : frontOf(town, i, f);
+  const tone = town.cells[i].rooms[f] ?? 0,
+    usual = shapeOf(i);
   const phase = Math.floor(hash(i, 91) * 7);
   const faces = [];
   for (let d = 0; d < 4; d++) {
@@ -50,6 +63,9 @@ export function floorLayout(town: Town, i: number, f: number) {
     // Narrow walls carry one centred opening instead of squeezing in two.
     const pair = wanted && spread >= (entrance ? LAMP_GAP : room + 0.03);
     // `x` is the nominal slot. It seeds the variation, independent of wall length.
+    const plain = style === 3 && clear; // an awning needs a straight top
+    const porthole = f > 0 && !pair && !clear && style === 4 && hash(i, d, f, 132) < 0.7;
+    const shape: Shape = porthole ? 'round' : plain ? 'square' : usual;
     const openings = (pair ? [-offset, offset] : [0]).map((x) => {
       const door = entrance && x <= 0;
       const width = door ? 0.88 : 0.56;
@@ -58,9 +74,17 @@ export function floorLayout(town: Town, i: number, f: number) {
         y: door ? 0.14 : f ? 0.68 : 0.93,
         door,
         width,
-        height: door ? 1.32 : 0.76,
-        shutters: f ? style === 1 || style === 6 : !pair && hash(i, d, f, 2) < 0.54,
-        lit: !door && hash(i, d, f, x * (f ? 10 : 100)) < (f ? 0.27 : 0.25),
+        height: door ? 1.32 : SPRING[shape],
+        shape: door ? ('arch' as Shape) : shape,
+        paint: paintFor(tone, i, door),
+        shutters:
+          shape !== 'square' && shape !== 'arch'
+            ? false
+            : f
+              ? style === 1 || style === 6
+              : !pair && hash(i, d, f, 2) < 0.54,
+        /** Which windows light up first in the evening: the lowest. */
+        glow: hash(i, d, f, x * (f ? 10 : 100)),
       };
     });
     const accent = openings[Math.floor(hash(i, d, f, 17) * openings.length)];

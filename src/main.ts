@@ -2,7 +2,9 @@ import { FacadeDetail, DetailCache } from './building/facadeDetail';
 import { createProfiler } from './render/profiler';
 import { birdwatch } from './birds/birdwatch';
 import { createFlock } from './birds/flock';
+import { createClouds } from './environment/clouds';
 import { createSky } from './environment/sky';
+import { createSkyMood } from './environment/skyMood';
 import { navigation } from './ui/navigation';
 import { cameraRig, seaEye, type DragMode } from './ui/cameraRig';
 import { Foliage } from './environment/garden';
@@ -18,10 +20,13 @@ import { FEATURE_COUNT, buildCell, floorY, type Feature } from './building/cells
 import { Kit, makeMaterials } from './render/kit';
 import { C } from './building/pieces';
 import { pluck, rainfall, sound, thunder } from './ui/sound';
+import { translated, words } from './ui/language';
 import { weatherButton } from './ui/weatherButton';
 import { createDaylight } from './environment/daylight';
+import { createSmoke } from './environment/smoke';
+import { createLampGlow } from './environment/lampGlow';
 import { createWeather, CHOICES } from './environment/weather';
-import { createLighting, type Air } from './environment/lighting';
+import { createLighting, sunlight, type Air } from './environment/lighting';
 import { createPrecipitation } from './environment/precipitation';
 import { MAX_FLOORS } from './core/config';
 import { CELLS, S, cellAt, cellX, cellZ } from './core/grid';
@@ -60,8 +65,7 @@ let step = 0,
   spin = 0;
 const controls = new OrbitControls(camera, canvas);
 Object.assign(controls, { enableDamping: true, maxPolarAngle: Math.PI / 2, minDistance: 7, maxDistance: 135 });
-const mats = makeMaterials(),
-  sun = new THREE.DirectionalLight(),
+const sun = new THREE.DirectionalLight(),
   sky = new THREE.HemisphereLight();
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
@@ -70,9 +74,23 @@ sun.shadow.normalBias = 0.024;
 sun.shadow.bias = -0.0004;
 Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 32, bottom: -32, near: 1, far: 100 });
 const shadows = shadowFocus(sun, camera, renderer);
+// Test pages always show the same sky, unless they ask for a new one.
+const skyMood = createSkyMood(!sample || location.search.includes('varied'));
+const clouds = createClouds(renderer, skyMood);
+const sea = createSea(renderer, scene, camera, clouds, skyMood);
+const atmosphere = createSky(
+  renderer,
+  scene,
+  camera,
+  clouds,
+  skyMood,
+  // Test pages show the Milky Way only when asked, so their pictures can be compared.
+  !sample ? 'sometimes' : location.search.includes('galaxy') ? 'always' : 'never',
+);
+const mats = makeMaterials({ noise: { value: clouds.noise }, air: atmosphere.uniforms });
 const rebuildPiers = createPiers(scene, mats);
-const sea = createSea(renderer, scene, camera);
-const atmosphere = createSky(scene, camera);
+const smoke = createSmoke(scene),
+  lampGlow = createLampGlow(scene);
 const harbor = createHarbor(scene, mats);
 const flock = createFlock(scene);
 let ultra = true;
@@ -88,7 +106,7 @@ $('ultra').onclick = () => {
   } catch {}
   resize();
   renderer.shadowMap.needsUpdate = true;
-  toast(ultra ? 'Đồ hoạ Ultra' : 'Đồ hoạ tiêu chuẩn');
+  toast(words().toast[ultra ? 'ultra' : 'standard']);
 };
 let motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let elapsed = 0,
@@ -152,7 +170,9 @@ function updateSky(dt: number, passed = 0, instant = false): void {
   if (roaming) camera.getWorldDirection(viewed).multiplyScalar(WALK_FOCUS).add(camera.position);
   else viewed.copy(controls.target);
   const distance = viewed.distanceTo(camera.position);
-  applyLight(ultra, clearFog, distance);
+  applyLight(ultra, clearFog, distance, daylight.hour);
+  smoke.update(elapsed, air.day.night, air.day.dusk, air.weather.rain);
+  lampGlow.update(elapsed, Math.max(air.day.night, 0.45 * air.day.dusk));
   renderer.getDrawingBufferSize(buffer);
   precipitation.update(air.weather, elapsed, viewed, distance, camera.aspect, buffer, air.day.night);
   rainfall(air.weather.rain);
@@ -172,6 +192,8 @@ interface View {
   group: THREE.Group;
   proxies: Proxy[];
   lamps: THREE.Vector3[];
+  chimneys: THREE.Vector3[];
+  perches: Kit['perches'];
   features: Feature[];
   ridge?: THREE.Vector3;
 }
@@ -239,7 +261,16 @@ function buildView(i: number): void {
           true,
         );
     }
-  views[i] = { detail, group, proxies, lamps: kit.lamps, features, ridge };
+  views[i] = {
+    detail,
+    group,
+    proxies,
+    lamps: kit.lamps,
+    chimneys: kit.chimneys,
+    perches: kit.perches,
+    features,
+    ridge,
+  };
 }
 let shown: string[] = [];
 const keyOf = (i: number) => Number(town.irregular) + JSON.stringify(town.cells[i]);
@@ -269,14 +300,21 @@ function sync(announce = false): void {
   if (announce)
     for (const f of found)
       if (!before.has(f)) {
-        toast(`Bạn vừa tạo ra: ${f} (${found.size}/${FEATURE_COUNT})`);
+        toast(words().created(words().features[f], found.size, FEATURE_COUNT));
         [0, 2, 4].forEach((s, n) => setTimeout(() => pluck(s + 3), 120 + n * 110));
       }
   sea.updateCoast(town);
-  sea.moorings(harbor.layout(town));
+  const boats = harbor.layout(town);
+  sea.moorings(boats);
+  smoke.layout(views.flatMap((v) => v.chimneys));
+  lampGlow.layout(views.flatMap((v) => v.lamps));
   flock.layout(
     views.map((v) => new THREE.Box3().setFromObject(v.group)),
-    views.map((v) => v.ridge),
+    [
+      ...views.flatMap((v, cell) => (v.ridge ? [{ cell, spot: v.ridge, place: 'onRoof' as const }] : [])),
+      ...views.flatMap((v, cell) => v.perches.map((p) => ({ cell, ...p }))),
+    ],
+    boats,
   );
   fitHeight();
   renderer.shadowMap.needsUpdate = true;
@@ -448,7 +486,7 @@ function build(h: Hit): void {
     before = topOf(Math.max(0, i)),
     why = town.build(i, f, color);
   if (why !== null) {
-    if (why) toast(why);
+    if (why) toast(words().refusals[why](MAX_FLOORS));
     return;
   }
   follow(i, f);
@@ -483,12 +521,12 @@ const nav = navigation(
   (e) => {
     const result = trace(e);
     if (!result || result.p.f >= 0 || town.has(result.p.i, 0)) {
-      toast('Chọn sân, đường hoặc mặt nước trống để tới đó');
+      toast(words().toast.walkWhere);
       return null;
     }
     const i = result.p.i;
     // Stand beside the planter, not inside the tree at the middle of a courtyard.
-    const garden = views[i].features.some((f) => f === 'Sân trong' || f === 'Vườn biển');
+    const garden = views[i].features.some((f) => f === 'courtyard' || f === 'garden');
     const [x, z] = garden ? town.warpOf(i)(-1.04, 0.8) : center(i);
     return new THREE.Vector3(x, 1.35, z);
   },
@@ -645,30 +683,23 @@ function setDrag(mode: DragMode, announce = true): void {
   try {
     localStorage.setItem(DRAG_KEY, mode);
   } catch {}
-  toast(mode === 'turn' ? 'Kéo để xoay góc nhìn' : 'Kéo để dời sang chỗ khác');
+  toast(words().toast[mode]);
 }
 $('turn').onclick = () => setDrag('turn');
 $('move').onclick = () => setDrag('move');
-const NAMES = [
-  'San hô',
-  'Vàng nắng',
-  'Lam',
-  'Trắng ngà',
-  'Ngọc bích',
-  'Đào',
-  'Lá non',
-  'Tử đinh hương',
-  'Hồng',
-  'Thông',
-];
 const swatches = C.walls.map((hex, n) => {
-  const b = Object.assign(document.createElement('button'), { className: 'sw', title: NAMES[n] });
-  b.setAttribute('aria-label', `Tường ${NAMES[n].toLowerCase()}`);
+  const b = Object.assign(document.createElement('button'), { className: 'sw' });
   b.style.setProperty('--tone', hex);
   b.onclick = () => setColor(n);
   $('colors').append(b);
   return b;
 });
+translated(() =>
+  swatches.forEach((b, n) => {
+    b.title = words().colours[n];
+    b.setAttribute('aria-label', words().wall(b.title));
+  }),
+);
 function setColor(n: number): void {
   color = n;
   swatches.forEach((b, i) => {
@@ -693,7 +724,7 @@ $('clear').onclick = () => {
   save();
   // The camera may be far out or close to a house that is gone. Start again from the middle.
   frameTown();
-  toast('Đã xoá trắng. Bấm Hoàn tác nếu muốn lấy lại phố cũ');
+  toast(words().toast.cleared);
 };
 weatherButton($('weather'), weather);
 $('sound').onclick = () => {
@@ -703,8 +734,8 @@ $('sound').onclick = () => {
 $('share').onclick = () => {
   save();
   navigator.clipboard.writeText(location.href).then(
-    () => toast('Đã chép link phố của bạn'),
-    () => toast('Không chép được, hãy chép link trên thanh địa chỉ'),
+    () => toast(words().toast.copied),
+    () => toast(words().toast.notCopied),
   );
 };
 addEventListener('keydown', (e) => {
@@ -868,7 +899,7 @@ $('grid').onclick = () => {
   finish();
   hover(null);
   frameTown();
-  toast(town.irregular ? 'Đã bật lưới bất quy tắc' : 'Đã trở về lưới cũ');
+  toast(words().toast[town.irregular ? 'irregular' : 'regular']);
 };
 setTool('house');
 setColor(0);
@@ -930,7 +961,7 @@ renderer.setAnimationLoop((now) => {
   // Gulls look for a roof at night, and in a storm.
   flock.animate(advancing ? dt : 0, Math.max(air.day.night, 0.7 * air.weather.storm), camera);
   profiler?.elapsed('birdsMs', birdsAt);
-  if (watch.active) watch.follow(advancing);
+  if (watch.active) watch.follow(advancing, dt);
   else {
     if (!nav.free) {
       rig.restore();
@@ -972,18 +1003,22 @@ renderer.setAnimationLoop((now) => {
   const refresh = elapsed - lastEcho > 0.12;
   if (refresh) lastEcho = elapsed;
   // Leave the mirror background transparent so the sea shader can blend the horizon.
-  atmosphere.mesh.visible = false;
+  atmosphere.update(elapsed, air);
+  atmosphere.show(false);
   const shadow = renderer.shadowMap.needsUpdate;
   profiler?.mark('mirror');
   precipitation.show(false);
-  sea.draw(elapsed * 1000, air, refresh || pops.size > 0 || renderer.shadowMap.needsUpdate);
+  smoke.show(false);
+  lampGlow.show(false);
+  sea.draw(elapsed * 1000, air, atmosphere.galaxy, refresh || pops.size > 0 || renderer.shadowMap.needsUpdate);
   profiler?.mark('main');
-  atmosphere.mesh.visible = true;
-  atmosphere.update(elapsed, air);
+  atmosphere.show(true);
   precipitation.show(true);
+  smoke.show(true);
+  lampGlow.show(true);
   cursor.visible = fill.visible = visible;
   boundary.line.visible = edge;
-  draw(scene, ultra, air.day.night, fog, air.weather.mist, profiler?.mark);
+  draw(scene, ultra, air.day.night, fog, air.weather.mist, sunlight(air), profiler?.mark);
   profiler?.end(shadow);
 });
 
@@ -1070,7 +1105,13 @@ if (debug)
         tris: renderer.info.render.triangles,
         calls: renderer.info.render.calls,
       }),
-      birds: () => flock.birds.map((b) => ({ pos: b.pos.toArray(), status: b.status, ridge: b.ridge, fold: b.fold })),
+      birds: () =>
+        flock.birds.map((b) => ({
+          pos: b.pos.toArray(),
+          status: b.status,
+          ridge: b.perch?.cell ?? -1,
+          fold: b.pose.fold,
+        })),
       night: () => air.day.night,
       setTime: daylight.choose,
       rotate: (angle: number) => {

@@ -21,6 +21,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Vịnh Mây" />
     <meta property="og:locale" content="vi_VN" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:url" content="%SITE_URL%/" />
     <meta property="og:title" content="Vịnh Mây – Game xây thị trấn ven biển trên trình duyệt" />
     <meta
@@ -33,7 +34,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Thị trấn nhiều màu với mái ngói đỏ và hải đăng trên mặt biển xanh trong game Vịnh Mây"
+      content="Thị trấn bến cảng nhiều màu với các tháp cao và mái ngói đỏ soi bóng xuống biển trong game Vịnh Mây"
     />
     <meta name="twitter:card" content="summary_large_image" />
 
@@ -56,7 +57,7 @@
             "url": "%SITE_URL%/",
             "description": "Xây thị trấn nhỏ trên biển ngay trong trình duyệt. Bấm để dựng nhà, lát bến, mở kênh, rồi ngắm phố lúc hoàng hôn. Miễn phí, không cần cài đặt.",
             "image": "%SITE_URL%/og.jpg",
-            "inLanguage": "vi",
+            "inLanguage": ["vi", "en"],
             "genre": ["Xây dựng", "Thư giãn", "Sáng tạo"],
             "playMode": "https://schema.org/SinglePlayer",
             "applicationCategory": "GameApplication",
@@ -214,13 +215,22 @@
         }
       }
       #birdBar {
+        position: fixed;
+        z-index: 2;
         left: 50%;
-        bottom: 18px;
+        bottom: 20px;
         transform: translateX(-50%);
         display: none;
-        gap: 2px;
-        white-space: nowrap;
-        border-radius: 30px;
+        flex-direction: column;
+        gap: 10px;
+        box-sizing: border-box;
+        width: 364px;
+        max-width: calc(100vw - 24px);
+        padding: 12px;
+        border-radius: 24px;
+        background: #fffaf1f2;
+        box-shadow: 0 10px 34px #1c3a4a33;
+        color: #24404e;
       }
       .watching:not(.photo) #birdBar {
         display: flex;
@@ -228,37 +238,121 @@
       .watching :is(#tools, #colors, #undo, #redo, #clear, #grid) {
         display: none;
       }
+      #birdBar button {
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+      }
+      #birdBar button[hidden] {
+        display: none;
+      }
+      #birdBar svg {
+        display: block;
+      }
+      #birdCard {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      :is(#birdBack, #birdNext, #birdClose) {
+        flex: none;
+        width: 36px;
+        height: 44px;
+        border-radius: 14px;
+      }
+      #birdBar #birdClose {
+        position: absolute;
+        top: -14px;
+        right: -8px;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: #fffaf1;
+        box-shadow: 0 3px 12px #1c3a4a40;
+      }
+      #birdBadge {
+        flex: none;
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        overflow: hidden;
+      }
+      #birdBadge .back {
+        fill: var(--back);
+      }
+      #birdBadge .breast {
+        fill: #fdfbf5;
+      }
+      #birdBadge .head {
+        fill: var(--head);
+      }
+      #birdBadge .bill {
+        fill: var(--bill);
+      }
       #birdInfo {
-        min-width: 88px;
-        text-align: center;
+        flex: 1;
+        min-width: 0;
         line-height: 1.3;
       }
       #birdName {
-        font-size: 13px;
-        font-weight: 650;
+        font-size: 17px;
+        font-weight: 700;
       }
-      #birdState {
+      #birdCount {
+        margin-left: 8px;
         font-size: 12px;
+        color: #6d828c;
+      }
+      #birdKind {
+        font-size: 12.5px;
         color: #526a76;
       }
-      #birdAction {
+      #birdState {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #1f7a80;
+      }
+      #birdActions {
+        display: flex;
+        gap: 6px;
+      }
+      #birdBar #birdActions button {
+        flex: 1;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 0 8px;
+        border-radius: 15px;
+        background: #e9efe9;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      #birdBar #birdActions button[hidden] {
+        display: none;
+      }
+      #birdBar #birdActions #birdAction {
         background: #244960;
         color: white;
-        padding: 0 15px;
       }
-      #scatter {
-        color: #be562d;
+      #birdBar button:hover {
+        filter: brightness(0.96);
+      }
+      #birdAction svg {
+        transition: transform 0.25s;
+      }
+      #birdBar.resting #birdAction svg {
+        transform: rotate(180deg);
       }
       @media (max-width: 460px) {
-        #birdBar {
-          gap: 0;
-        }
-        #birdBar button {
-          min-width: clamp(30px, 9.4vw, 44px);
-        }
-        #birdAction {
-          padding: 0 10px;
-          font-size: 13px;
+        #birdBar #birdActions .icon {
+          display: none;
         }
       }
       #navigation {
@@ -356,6 +450,9 @@
         max-width: 78vw;
         text-align: center;
         font-size: 13px;
+      }
+      #hint:empty {
+        display: none;
       }
       #hint {
         top: 18px;
@@ -469,7 +566,7 @@
     </style>
   </head>
   <body>
-    <h1 class="sr-only">Vịnh Mây: game xây thị trấn ven biển</h1>
+    <h1 class="sr-only" data-text="heading">Vịnh Mây: game xây thị trấn ven biển</h1>
     <noscript>
       <main id="about">
         <h2>Vịnh Mây là gì?</h2>
@@ -495,55 +592,77 @@
         <h2>Lưu và chia sẻ</h2>
         <p>Phố được lưu trong trình duyệt. Chép link là chép cả thị trấn để gửi cho người khác.</p>
         <p>Hãy bật JavaScript và dùng trình duyệt hỗ trợ WebGL 2 để chơi.</p>
+        <div lang="en">
+          <h2>In English</h2>
+          <p>
+            Vịnh Mây is a free browser game about building a small seaside town. Click to stack houses, lay quays and
+            open canals; roofs, doors, balconies and bridges arrange themselves. The game follows the language of your
+            browser, and the Options menu switches between English and Vietnamese. Please turn on JavaScript to play.
+          </p>
+        </div>
       </main>
     </noscript>
     <div id="menu" class="bar">
-      <button id="birds" title="Ngắm hải âu · G" aria-pressed="false"></button>
-      <button id="explore" title="Camera tự do · F" aria-pressed="false"></button>
-      <button id="undo" title="Hoàn tác"></button><button id="redo" title="Làm lại"></button>
-      <button id="more" title="Tuỳ chọn" aria-expanded="false" aria-controls="options"></button>
+      <button id="birds" data-title="birds" aria-pressed="false"></button>
+      <button id="explore" data-title="explore" aria-pressed="false"></button>
+      <button id="undo" data-title="undo"></button><button id="redo" data-title="redo"></button>
+      <button id="more" data-title="more" aria-expanded="false" aria-controls="options"></button>
     </div>
-    <div id="birdBar" class="bar" role="group" aria-label="Ngắm hải âu">
-      <button id="birdBack" title="Con trước"></button>
-      <div id="birdInfo">
-        <div id="birdName"></div>
-        <div id="birdState"></div>
+    <div id="birdBar" role="group" data-label="birdBar">
+      <button id="birdClose" data-title="birdClose"></button>
+      <div id="birdCard">
+        <button id="birdBack" data-title="birdBack"></button>
+        <svg id="birdBadge" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="24" fill="#bfe0e8" />
+          <path class="back" d="M4 48c1-12 9-17 17-17 10 0 17 7 18 17Z" />
+          <path class="breast" d="M20 48c0-9 1-14 4-19h12c3 6 5 12 4 19Z" />
+          <path class="head" d="M29 12c7 0 11 5 11 11 0 7-4 12-11 12s-12-5-12-12 5-11 12-11Z" />
+          <path class="bill" d="M39 20c4 1 7 2 8 5 0 2-1 3-2 2-2 0-5 0-7-1Z" />
+          <circle cx="33" cy="21.5" r="1.9" fill="#1b2029" />
+        </svg>
+        <div id="birdInfo">
+          <div><span id="birdName"></span><span id="birdCount"></span></div>
+          <div id="birdKind"></div>
+          <div id="birdState" role="status"></div>
+        </div>
+        <button id="birdNext" data-title="birdNext"></button>
       </div>
-      <button id="birdNext" title="Con tiếp theo"></button>
-      <button id="birdAction">Cất cánh</button>
-      <button id="birdPause" title="Tạm dừng chuyển động"></button>
-      <button id="birdResume" title="Tiếp tục chuyển động" hidden></button>
-      <button id="scatter" title="Cho cả đàn tung cánh"></button>
-      <button id="birdClose" title="Dừng ngắm chim · Esc"></button>
+      <div id="birdActions">
+        <button id="birdAction"><span class="icon"></span><span id="birdActionText"></span></button>
+        <button id="scatter"><span class="icon"></span><span data-text="scatter"></span></button>
+        <button id="birdPause"><span class="icon"></span><span data-text="birdPause"></span></button>
+        <button id="birdResume" hidden><span class="icon"></span><span data-text="birdResume"></span></button>
+      </div>
     </div>
     <div id="navigation" class="bar">
-      <span class="mouse-help">Bấm sân để đến · Kéo để nhìn · WASD di chuyển · Q/E hạ/nâng · F thoát</span>
-      <span class="touch-help">Chạm sân để đến · Kéo để nhìn · Hai ngón để di chuyển · Chạm la bàn để thoát</span>
-      <button id="overview">Toàn vịnh</button>
+      <span class="mouse-help" data-text="walkMouse"></span>
+      <span class="touch-help" data-text="walkTouch"></span>
+      <button id="overview" data-text="overview"></button>
     </div>
     <div id="options" hidden>
-      <button id="weather">Thời tiết <span class="value"></span></button>
-      <button id="ultra" class="switch">Đồ hoạ Ultra</button>
-      <button id="motion" class="switch">Chuyển động</button>
-      <button id="sound" class="switch">Âm thanh</button>
-      <button id="grid" class="switch">Lưới bất quy tắc</button>
+      <button id="weather"><span data-text="weather"></span> <span class="value"></span></button>
+      <button id="ultra" class="switch" data-text="ultra"></button>
+      <button id="motion" class="switch" data-text="motion"></button>
+      <button id="sound" class="switch" data-text="sound"></button>
+      <button id="grid" class="switch" data-text="grid"></button>
+      <button id="language"><span data-text="language"></span> <span class="value"></span></button>
       <hr />
-      <button id="frame">Xem toàn vịnh <kbd>Home</kbd></button>
-      <button id="coast">Góc sát biển <kbd>B</kbd></button>
-      <button id="photo">Ẩn giao diện <kbd>H</kbd></button>
+      <button id="frame"><span data-text="frame"></span> <kbd>Home</kbd></button>
+      <button id="coast"><span data-text="coast"></span> <kbd>B</kbd></button>
+      <button id="photo"><span data-text="photo"></span> <kbd>H</kbd></button>
       <hr />
-      <button id="share">Chép link</button>
-      <button id="clear">Xoá trắng</button>
+      <button id="share" data-text="share"></button>
+      <button id="clear" data-text="clear"></button>
     </div>
-    <button id="exit" title="Hiện giao diện"></button>
+    <button id="exit" data-title="exit"></button>
     <div id="toast" role="status"></div>
-    <div id="hint">Bấm để xây · Chuột phải để dỡ · Kéo để xoay, kéo chuột phải để dời · Cuộn để tới chỗ con trỏ</div>
+    <div id="hint" data-text="hintMouse"></div>
     <div id="tools" class="bar">
-      <button id="house" title="Xây nhà"></button><button id="road" title="Lát bến"></button
-      ><button id="water" title="Mở kênh"></button><button id="erase" title="Dỡ bỏ"></button>
+      <button id="house" data-title="house"></button><button id="road" data-title="road"></button
+      ><button id="water" data-title="water"></button><button id="erase" data-title="erase"></button>
       <span class="divider"></span>
-      <button id="turn" title="Kéo để xoay · R đổi" aria-pressed="true"></button
-      ><button id="move" title="Kéo để dời · R đổi" aria-pressed="false"></button>
+      <button id="turn" data-title="turn" aria-pressed="true"></button
+      ><button id="move" data-title="move" aria-pressed="false"></button>
     </div>
     <div id="colors" class="bar"></div>
     <script type="module" src="/src/main.ts"></script>

@@ -1,20 +1,19 @@
 # Vịnh Mây · Lộ trình
 
-**Đã xong:** đàn hải âu, bộ đo hiệu năng, mặt tiền có hốc cửa và hai mức chi tiết, dáng nhà cân đối (lưới gần vuông, góc vát, mái chìa), ngày đêm tự chạy và thời tiết, bản đồ 24 × 24.
+**Đã xong:** đàn hải âu (16 con, 4 loại, bay lượn và hạ cánh mới), bộ đo hiệu năng, mặt tiền có hốc cửa và hai mức chi tiết, dáng nhà cân đối (lưới gần vuông, góc vát, mái chìa), ngày đêm tự chạy và thời tiết, bản đồ 24 × 24, mây khối và trời đêm mới (4.2), bảng vật liệu, tường và mái ngói mới (3.1, 3.2), nhiều kiểu cửa sổ và nóc tháp, đồ trang trí phố, đèn đêm theo giờ, nhiều loài cây và hoa.
 
-**Tiếp theo:** giai đoạn 3, bắt đầu từ 3.1. Con số trong các mục dưới là đề xuất để thử, không phải kết quả đo. Các file ghi "mới" chưa tồn tại.
+**Tiếp theo:** giai đoạn 6 (tăng tốc, giữ nguyên hình), rồi 3.3, 4.1, 4.3, 4.6 và 4.7. Con số trong các mục dưới là đề xuất để thử, trừ chỗ ghi là đã đo. Các file ghi "mới" chưa tồn tại.
 
 Nguyên tắc chung:
 
 - Giữ cách xây, điều khiển camera, hai kiểu lưới.
+- **Phần nhìn là ưu tiên số một.** Tăng tốc bằng cách bỏ việc máy làm thừa, không bằng cách giảm chi tiết. Tốc độ dư ra dành cho hiệu ứng đẹp hơn.
 - Lấy mốc đo trước khi sửa, theo [hướng dẫn đo](../tests/README.md). Nếu p95 tăng trên 10% qua ba lượt, tìm nguyên nhân trước khi bật mặc định.
 - Mỗi hiệu ứng tốn kém có công tắc riêng để tắt và so sánh.
 - Chỉ xét WebGPU khi đo được một việc cụ thể bị WebGL giới hạn.
 
 ## Giai đoạn 3 · Ánh sáng và vật liệu
 
-- [ ] **3.1 Bảng vật liệu.** [surfaces.ts](../src/render/surfaces.ts) đang dùng chung độ nhám 0,96. Tách các nhánh shader dựa vào thứ tự số của `Surface`, rồi thêm sắt sơn và gỗ. Thử độ nhám vôi 0,90, ngói 0,72, sắt sơn 0,48, kính 0,25. Số lượt vẽ không được tăng theo số cửa.
-- [ ] **3.2 Mái và tường.** Dùng một hàm đường ghép ngói cho cả màu, độ nhám và pháp tuyến. Làm mờ dần khi đường ghép hẹp dưới một pixel. Giảm mảng màu vuông lặp lại trên tường.
 - [ ] **3.3 Bóng tiếp xúc.** Bóng mềm dưới bậu, ghế, chậu và chân chim đã đáp. Không cập nhật bóng toàn phố mỗi lần chim vỗ cánh.
 - [ ] **3.4 Bóng trong sân.** Mở rộng `courtyardShade` sang nhà đối diện cách một ô. Tập ô dựng lại trong `sync()` phải mở rộng theo.
 - [ ] **3.5 Ngày và đêm.** Chỉnh bóng khe và nét viền trong [finish.ts](../src/render/finish.ts), cân lại [bloom.ts](../src/render/bloom.ts) để cửa sáng vẫn thấy song cửa.
@@ -24,10 +23,11 @@ Nguyên tắc chung:
 ## Giai đoạn 4 · Môi trường
 
 - [ ] **4.1 Một nguồn gió và thời gian.** Tạo module mới trong `src/environment/`, truyền cùng hướng gió và nhịp cho mọi hệ thống. Tắt Chuyển động thì dừng tất cả, nhưng vẫn xoay và xây được.
-- [ ] **4.2 Mây và chân trời.** Trong [sky.ts](../src/environment/sky.ts), tách lớp mây xa và cụm mây gần. Mây trôi theo thế giới, không theo camera. Màu sương của trời và biển phải khớp nhau.
-- [ ] **4.3 Cành, buồm và cánh chim.** Cho [cây](../src/environment/garden.ts), [thuyền](../src/environment/harbor.ts) và [chim](../src/birds/flock.ts) dùng chung gió. Giữ gốc cây và mép buồm cố định. Chim hiện tránh nhà bằng hộp bao nên có thể xuyên qua chi tiết mảnh.
+- [ ] **4.3 Cành, buồm và cánh chim.** Cho [cây](../src/environment/garden.ts), [thuyền](../src/environment/harbor.ts) và [chim](../src/birds/flock.ts) dùng chung gió. Giữ gốc cây và mép buồm cố định. Thuyền nhấp nhô theo sóng của [waves.ts](../src/environment/waves.ts). Chim tránh nhà bằng bản đồ độ cao thô nên có thể xuyên qua chi tiết mảnh.
 - [ ] **4.4 Mặt nước theo vùng.** Trong [sea.ts](../src/environment/sea.ts), giảm gợn ở bến kín, tăng ngoài khơi, thêm vân quanh cột và mạn thuyền.
 - [ ] **4.5 Phản chiếu.** Gương đang dùng nửa độ phân giải, rộng tối đa 1.250 px. Thử tăng chi tiết khi nhìn sát mặt nước, giảm tần suất khi camera đứng yên.
+- [ ] **4.6 Biển soi tia nắng.** Nước mới soi trời và mây, chưa soi luồng sáng trong [skyRays.ts](../src/environment/skyRays.ts).
+- [ ] **4.7 Đèn đêm hắt ra ngoài.** Ánh cửa sổ đổ xuống đường và mặt nước, theo nhà nào đang sáng đèn.
 
 **Nghiệm thu:** mở rộng các bài thử trời, cây, chim và thêm `tests/browser/sea.cjs` mới. Quay 360° ở góc B và F không thấy đường nối. Dừng 3 giây thì hai khung hình phải giống nhau.
 
@@ -40,13 +40,28 @@ Nguyên tắc chung:
 
 **Nghiệm thu:** thêm `tests/browser/ui.cjs` mới, chạy ở 360 × 800, 390 × 844, 844 × 390, 1366 × 768 và 1920 × 1080. Đổi qua lại các chế độ rồi hoàn tác, mã phố và camera phải đúng. Thử thêm trên điện thoại thật.
 
-## Giai đoạn 6 · Hiệu năng và độ nét
+## Giai đoạn 6 · Tăng tốc, giữ nguyên hình
 
-- [ ] **6.1 Tìm nút thắt.** Tách khựng khi xây khỏi chậm khi lia máy. Đổi lưới từng mất 180–188 ms vì dựng lại cả phố.
-- [ ] **6.2 Khử răng cưa.** So MSAA 2 mẫu hiện tại với nhiều mẫu hơn, và với tích luỹ 4–8 khung khi cảnh đứng yên. Bỏ cách nào để lại bóng ma sau cánh chim.
-- [ ] **6.3 Mức chất lượng.** Gom giới hạn pixel, gương, bóng, bloom và chi tiết vào `src/render/quality.ts` mới. Giới hạn hiện tại là 2,5 triệu pixel ở mức thường và 5,4 triệu ở Ultra.
-- [ ] **6.4 Tự động điều tiết.** Giảm một bậc khi p95 vượt 115% mục tiêu trong 3 giây, tăng lại khi dưới 85% trong 10 giây. Giảm gương trước, độ phân giải cảnh chính sau cùng.
-- [ ] **6.5 Độ bền.** Chơi liên tục 10 phút trên điện thoại, kiểm tra bộ nhớ có trở về mức cũ.
+**Vì sao chậm.** Đo ngày 23/12/2026 bằng Chrome chạy ẩn, bộ đệm 2560 × 1440, camera xoay liên tục, không giới hạn số khung hình:
+
+| | Phố khởi đầu | Bản đồ đầy nhà |
+| --- | ---: | ---: |
+| Thời gian mỗi khung, trung vị | 12 ms | 23–24 ms |
+| Logic chim, cây, chi tiết mặt tiền | 0,3 ms | 0,9 ms |
+| Tam giác, cả cảnh chính và gương | 0,2 triệu | 6,2 triệu |
+| Lượt vẽ | 118 | 3.190 |
+
+JavaScript chủ yếu ngồi chờ card đồ hoạ. Vì vậy **không chuyển sang Rust**: WebAssembly chỉ tăng tốc được phần logic, chưa tới 1 ms mỗi khung, mà dự án phải nuôi hai ngôn ngữ. Chỉ xét lại nếu xong 6.5 mà dựng nhà vẫn chậm.
+
+- [ ] **6.1 Gộp nhà theo khu.** Ghép hình các ô cạnh nhau, giữ đủ chi tiết, để còn vài trăm lượt vẽ. Sửa một ô chỉ dựng lại khu chứa nó.
+- [ ] **6.2 Bỏ phần bị che khuất.** Vẽ từ gần ra xa, trời và biển sau cùng, để card đồ hoạ không tính màu cho điểm sẽ bị đè.
+- [ ] **6.3 Gương vẽ đúng phần cần.** Bỏ qua nhà có bóng không lọt vào mặt nước đang thấy. Bóng nào thấy được thì vẫn đủ chi tiết.
+- [ ] **6.4 Dùng chung mẫu.** Hoa, cây, cửa giống nhau chỉ lưu một bản hình học.
+- [ ] **6.5 Dựng nhà ở luồng phụ.** Dùng Web Worker, vẫn viết TypeScript. Mở bản đồ đầy nhà đang mất khoảng 1,3 giây (đã đo), đổi lưới từng mất 180–188 ms.
+- [ ] **6.6 Khử răng cưa.** So MSAA 2 mẫu hiện tại với nhiều mẫu hơn, và với tích luỹ 4–8 khung khi cảnh đứng yên. Bỏ cách nào để lại bóng ma sau cánh chim.
+- [ ] **6.7 Độ bền.** Chơi liên tục 10 phút trên điện thoại, kiểm tra bộ nhớ có trở về mức cũ.
+
+**Nghiệm thu:** chụp trước và sau ở cùng góc rồi so từng điểm ảnh. Mục nào làm hình kém đi thì bỏ. Nếu xong hết mà vẫn chưa đạt mục tiêu dưới đây, đưa số đo để chủ dự án quyết định, không tự giảm hình.
 
 | Thiết bị | Mục tiêu p95 |
 | --- | --- |
@@ -55,7 +70,7 @@ Nguyên tắc chung:
 
 ## Mốc đo gần nhất
 
-Đo ngày 22/12/2026, **trước** khi sửa dáng nhà và mở rộng bản đồ. Cần đo lại trước khi bắt đầu giai đoạn 3.
+Đo ngày 22/12/2026, **trước** khi sửa dáng nhà và mở rộng bản đồ. Cần đo lại bằng cùng bài đo trước khi bắt đầu giai đoạn 6.
 
 | Chỉ số | Kết quả |
 | --- | ---: |

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Kit, type Materials } from '../render/kit';
+import { Surface } from '../render/surfaces';
 import type { FaceLayout, Opening } from './facadeLayout';
+import { shade } from './paint';
 
 type Anchor = {
   face: FaceLayout;
@@ -10,9 +12,11 @@ type Anchor = {
   right: THREE.Vector3;
 };
 
+/** Round windows have neither handle nor hinges, so there is nothing to add up close. */
+const isPlain = (o: Opening) => !o.door && o.shape === 'round';
 const hardware = new Map<string, THREE.BufferGeometry>();
 function hardwareFor(o: Opening, ratio: number) {
-  const key = [o.door, o.shutters, o.width, ratio].join('/');
+  const key = [o.door, o.shape, o.shutters, o.width, o.paint, ratio].join('/');
   let parts = hardware.get(key);
   if (!parts) {
     parts = Kit.template((k) => trim(k, o, ratio));
@@ -33,11 +37,14 @@ function trim(k: Kit, o: Opening, ratio: number) {
   const z = -o.width * ratio;
   k.box(0.025, 0.081, 0.012, [0, 0.333, z + 0.041], '#af7039');
   k.beam(0.066, 0.014, 0.019, [0.024, 0.346, z + 0.056], '#ffcd73', 0.004);
-  k.box(0.697, 0.016, 0.024, [0, 0.813, 0.045], '#fff4dc');
+  if (o.shape === 'square') k.box(0.697, 0.016, 0.024, [0, 0.813, 0.045], '#fff4dc');
   if (o.shutters) {
     for (const s of [-1, 1]) {
       for (let n = 0; n < 7; n++)
-        k.box(0.161, 0.072, 0.022, [s * 0.457, 0.102 + n * 0.092, 0.073], '#569889', { r: [-0.32, 0, 0] });
+        k.box(0.161, 0.072, 0.022, [s * 0.457, 0.102 + n * 0.092, 0.073], shade(o.paint, 1.18), {
+          r: [-0.32, 0, 0],
+          surface: Surface.Gloss,
+        });
       for (const h of [0.113, 0.641]) k.box(0.039, 0.07, 0.036, [s * 0.353, h, 0.061], '#21394a');
     }
   }
@@ -49,6 +56,7 @@ export class FacadeDetail {
   constructor(private ratio: number) {}
   add(face: FaceLayout, y: number) {
     for (const opening of face.openings) {
+      if (isPlain(opening) && !(face.accent === opening && face.balcony)) continue;
       const point = (u: number) => {
         const [x, z] = face.frame.place(u, 0);
         return new THREE.Vector3(x, y + opening.y + opening.height / 2, z);
@@ -86,7 +94,7 @@ export class FacadeDetail {
     const k = new Kit(41);
     for (const { face, opening: o, y } of this.anchors) {
       k.on(face.frame.place, y, () => {
-        k.at([o.x, o.y, 0], 0, () => k.stamp(hardwareFor(o, this.ratio)));
+        if (!isPlain(o)) k.at([o.x, o.y, 0], 0, () => k.stamp(hardwareFor(o, this.ratio)));
         if (face.accent === o && face.balcony) {
           const middle = (face.from + face.to) / 2;
           for (let j = -4; j <= 4; j++)

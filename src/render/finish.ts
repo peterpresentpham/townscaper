@@ -1,5 +1,6 @@
 import { waterline } from '../environment/sea';
 import { createBloom } from './bloom';
+import { createSunShafts, type Sunlight } from './sunShafts';
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
@@ -11,6 +12,7 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
     type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType,
   });
   const glow = createBloom(renderer, target.texture.type);
+  const shafts = createSunShafts(renderer, camera, target);
   const quad = new FullScreenQuad(
     new THREE.ShaderMaterial({
       uniforms: {
@@ -20,6 +22,8 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
         small: { value: glow.small },
         medium: { value: glow.medium },
         wide: { value: glow.wide },
+        shafts: { value: shafts.texture },
+        shaftLight: { value: new THREE.Color() },
         paint: { value: target.texture },
         depthMap: { value: target.depthTexture },
         waterHeight: { value: waterline },
@@ -35,7 +39,8 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
     `,
       fragmentShader: `
       varying vec2 vUv;
-      uniform sampler2D paint, depthMap,small,medium,wide;
+      uniform sampler2D paint, depthMap,small,medium,wide,shafts;
+      uniform vec3 shaftLight;
       uniform bool high;
       uniform float night;
       uniform vec3 murk;
@@ -66,7 +71,10 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
         // error only where every neighbour is water too, so quays keep their outline.
         vec2 riseStep=2.*vec2(eye[0].y*inverseProjection[0].x, eye[1].y*inverseProjection[1].y);
         float slack=1.8*inverseProjection[1].y*pixel.y;
-        bool openWater=abs(worldY-waterHeight)<.004+slack*raw;
+        // Walking and birdwatching put the near plane very close, which rounds far depths coarsely.
+        float nearPlane=1./(inverseProjection[3].w-inverseProjection[2].w);
+        float rounding=4e-7*abs(rise)/nearPlane;
+        bool openWater=abs(worldY-waterHeight)<.004+slack*raw+rounding*raw*raw;
         float closeUp=1.-smoothstep(.003,.013,unit);
         float ink = 0., shade = 0., fold=0.;
         // Cặp mẫu đối xứng triệt tiêu độ dốc trên mặt phẳng.
@@ -78,7 +86,7 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
           if(i<4 && !seaPixel){
             vec2 near=vec2(rawDistance(vUv+dir*1.12),rawDistance(vUv-dir*1.12));
             vec2 height=eye[3].y+near*(rise+vec2(1.,-1.)*1.12*dot(riseStep,dir));
-            openWater=openWater && all(lessThan(abs(height-waterHeight),.004+slack*near));
+            openWater=openWater && all(lessThan(abs(height-waterHeight),.004+slack*near+rounding*near*near));
             float aDepth=min(near.x,backdrop)-d;
             float bDepth=min(near.y,backdrop)-d;
             ink=max(ink,max(aDepth,bDepth));
@@ -111,6 +119,13 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
         if(high){
           vec3 halo=.39*texture2D(small,vUv).rgb+.37*texture2D(medium,vUv).rgb+.24*texture2D(wide,vUv).rgb;
           c+=halo*mix(.16,.54,night)*(1.-.62*closeUp);
+          if(shaftLight.r>0.){
+            // Screen the light in, so a bright sky is not burnt out.
+            vec3 stream=shaftLight*texture2D(shafts,vUv).r;
+            // Walls in front of the sun keep their colour instead of looking see-through.
+            stream*=mix(.28,1.,step(.999999,texture2D(depthMap,vUv).r));
+            c+=stream/(1.+.6*c);
+          }
           vec2 edge=vUv-.5;
           c*=1.-.37*dot(edge,edge);
           c+=vec3(.003,.004,.008)*(1.-smoothstep(0.,.24,max(c.r,c.g)));
@@ -131,6 +146,7 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
     night: number,
     fog: { near: number; far: number },
     mist: number,
+    sunlight: Sunlight,
     mark?: (pass: string) => void,
   ) => {
     const u = (quad.material as THREE.ShaderMaterial).uniforms;
@@ -143,7 +159,10 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     mark?.('bloom');
-    if (high) glow.render(target, night);
+    if (high) {
+      glow.render(target, night);
+      u.shaftLight.value.copy(shafts.render(sunlight));
+    }
     mark?.('finish');
     renderer.setRenderTarget(null);
     quad.render(renderer);

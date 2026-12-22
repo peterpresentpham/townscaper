@@ -2,23 +2,44 @@ import * as THREE from 'three';
 import { C } from './pieces';
 import { Surface } from '../render/surfaces';
 import { Kit, type Tint } from '../render/kit';
+import { shade } from './paint';
 import type { FaceLayout, Opening } from './facadeLayout';
 import { S } from '../core/grid';
 
 // One contour for the wall cut, the reveal and every moulding. CCW in the wall plane.
 function contour(o: Opening, extra = 0) {
   const r = o.width / 2 + extra;
-  const path = [new THREE.Vector2(-r, -extra), new THREE.Vector2(r, -extra)];
-  if (o.door) {
-    for (let n = 0; n <= 20; n++) {
-      const a = (n * Math.PI) / 20;
-      path.push(new THREE.Vector2(r * Math.cos(a), o.height + r * Math.sin(a)));
+  const path: THREE.Vector2[] = [];
+  const arc = (x: number, y: number, radius: number, from: number, to: number, steps: number) => {
+    for (let n = 0; n <= steps; n++) {
+      const a = from + ((to - from) * n) / steps;
+      path.push(new THREE.Vector2(x + radius * Math.cos(a), y + radius * Math.sin(a)));
     }
-  } else path.push(new THREE.Vector2(r, o.height + extra), new THREE.Vector2(-r, o.height + extra));
+  };
+  if (o.shape === 'round') {
+    arc(0, o.height / 2, r, 0, (2 * Math.PI * 19) / 20, 19);
+    return path;
+  }
+  path.push(new THREE.Vector2(-r, -extra), new THREE.Vector2(r, -extra));
+  if (o.shape === 'square') path.push(new THREE.Vector2(r, o.height + extra), new THREE.Vector2(-r, o.height + extra));
+  else if (o.shape === 'point') {
+    // Each side is an arc drawn from the foot of the other.
+    const radius = o.width + extra,
+      top = Math.acos(o.width / 2 / radius);
+    arc(-o.width / 2, o.height, radius, 0, top, 6);
+    arc(o.width / 2, o.height, radius, Math.PI - top, Math.PI, 6);
+  } else arc(0, o.height, r, 0, Math.PI, o.door ? 20 : 12);
   return path;
 }
+/** Height of the highest point of an opening. */
+const topOf = (o: Opening) =>
+  o.shape === 'square'
+    ? o.height
+    : o.shape === 'round'
+      ? (o.height + o.width) / 2
+      : o.height + o.width * (o.shape === 'point' ? 0.866 : 0.5);
 
-export function piercedWall(k: Kit, face: FaceLayout, height: number, color: string, shade: Tint) {
+export function piercedWall(k: Kit, face: FaceLayout, height: number, color: string, darken: Tint) {
   const { from, to, frame } = face;
   const h = S / 2,
     toCell = S / frame.length;
@@ -38,7 +59,7 @@ export function piercedWall(k: Kit, face: FaceLayout, height: number, color: str
   k.add(new THREE.ShapeGeometry(shape), color, {
     surface: Surface.Lime,
     jitter: 0,
-    tint: (col, x, y) => shade(col, c * x * toCell + s * h, y - height / 2, c * h - s * x * toCell),
+    tint: (col, x, y) => darken(col, c * x * toCell + s * h, y - height / 2, c * h - s * x * toCell),
   });
 }
 
@@ -67,8 +88,7 @@ function surround(k: Kit, o: Opening, bands: [number, number, string][]) {
 
 function recessedWindow(k: Kit, o: Opening, ratio: number) {
   const back = -o.width * ratio;
-  const w = o.width - 0.052,
-    h = o.height - 0.052;
+  const w = o.width - 0.052;
   surround(k, o, [
     [0.059, -0.003, ''],
     [0.059, 0.026, '#ab8061'],
@@ -79,19 +99,37 @@ function recessedWindow(k: Kit, o: Opening, ratio: number) {
     [-0.026, back + 0.018, '#f9e7cc'],
     [-0.026, back, '#74554c'],
   ]);
-  k.add(new THREE.PlaneGeometry(w, h), '#234561', {
-    p: [0, o.height / 2, back],
-    surface: o.lit ? Surface.LitGlass : Surface.Glass,
-  });
-  k.box(0.031, h, 0.036, [0, o.height / 2, back + 0.019], C.cream);
-  k.box(w, 0.034, 0.04, [0, o.height * 0.54, back + 0.022], C.cream);
-  k.beam(0.78, 0.073, 0.246, [0, -0.022, 0.098], '#ffefcf', 0.014);
-  k.box(0.673, 0.043, 0.16, [0, -0.078, 0.068], '#ceb394');
+  const pane = new THREE.ShapeGeometry(new THREE.Shape(contour(o, -0.026)));
+  const low = o.shape === 'round' ? (o.height - o.width) / 2 : 0,
+    top = topOf(o);
+  const at = pane.attributes.position,
+    uv = pane.attributes.uv;
+  for (let n = 0; n < at.count; n++) uv.setXY(n, at.getX(n) / w + 0.5, (at.getY(n) - low) / (top - low));
+  k.add(pane, '#234561', { p: [0, 0, back], surface: Surface.LitGlass });
+  const z = back + 0.019,
+    tall = top - low - 0.03;
+  if (o.shape === 'twin') {
+    // Two small arches on a slim column, with a ring of stone above.
+    k.add(new THREE.CylinderGeometry(0.026, 0.03, o.height - 0.08, 8), C.cream, { p: [0, o.height / 2 - 0.04, z] });
+    k.box(0.09, 0.04, 0.05, [0, o.height - 0.07, z], C.cream);
+    for (const x of [-0.132, 0.132])
+      k.add(new THREE.TorusGeometry(0.128, 0.02, 4, 8, Math.PI), C.cream, { p: [x, o.height - 0.06, z] });
+    k.add(new THREE.TorusGeometry(0.062, 0.018, 4, 10), C.cream, { p: [0, o.height + 0.15, z] });
+  } else {
+    k.box(0.031, tall, 0.036, [0, (top + low) / 2, z], C.cream);
+    const bar = o.shape === 'square' ? o.height * 0.54 : o.shape === 'round' ? o.height / 2 : o.height;
+    k.box(w, 0.034, 0.04, [0, bar, back + 0.022], C.cream);
+    if (o.shape === 'arch' || o.shape === 'point') k.box(w, 0.028, 0.036, [0, bar * 0.5, back + 0.02], C.cream);
+  }
+  if (o.shape !== 'round') {
+    k.beam(0.78, 0.073, 0.246, [0, -0.022, 0.098], '#ffefcf', 0.014);
+    k.box(0.673, 0.043, 0.16, [0, -0.078, 0.068], '#ceb394');
+  }
   if (o.shutters)
     for (const sign of [-1, 1]) {
       const x = sign * 0.457;
-      k.box(0.208, 0.77, 0.052, [x, 0.38, 0.028], '#245862');
-      k.box(0.163, 0.68, 0.012, [x, 0.38, 0.058], '#397769');
+      k.box(0.208, 0.77, 0.052, [x, 0.38, 0.028], shade(o.paint, 0.62), { surface: Surface.Gloss });
+      k.box(0.163, 0.68, 0.012, [x, 0.38, 0.058], o.paint, { surface: Surface.Gloss });
     }
 }
 
@@ -106,12 +144,13 @@ function recessedDoor(k: Kit, o: Opening) {
     [0, z, '#957563'],
   ]);
   k.add(new THREE.ShapeGeometry(new THREE.Shape(contour(o))), '#203c56', { p: [0, 0, z] });
-  k.box(o.width, o.height, 0.036, [0, o.height / 2, z + 0.02], '#214858');
-  const panel = '#538c89';
+  const gloss = { surface: Surface.Gloss };
+  k.box(o.width, o.height, 0.036, [0, o.height / 2, z + 0.02], shade(o.paint, 0.6), gloss);
+  const panel = o.paint;
   for (const sign of [-1, 1]) {
     for (const y of [0.36, 0.95]) {
-      k.box(0.33, 0.51, 0.032, [sign * 0.194, y, z + 0.045], panel);
-      k.box(0.25, 0.426, 0.018, [sign * 0.194, y, z + 0.066], '#356775');
+      k.box(0.33, 0.51, 0.032, [sign * 0.194, y, z + 0.045], panel, gloss);
+      k.box(0.25, 0.426, 0.018, [sign * 0.194, y, z + 0.066], shade(o.paint, 0.78), gloss);
     }
     k.rod([0, o.height, z + 0.025], [sign * 0.311, o.height + 0.311, z + 0.025], 0.017, C.cream);
   }
@@ -132,11 +171,11 @@ export function skirting(k: Kit, face: FaceLayout) {
 // the cell's existing solid batch. The key includes every dimension used above.
 const templates = new Map<string, THREE.BufferGeometry>();
 export function insert(k: Kit, o: Opening, ratio: number) {
-  const key = [o.door, o.width, o.height, o.lit, o.shutters, ratio].join('/');
+  const key = [o.door, o.shape, o.width, o.height, o.shutters, o.paint, ratio].join('/');
   let model = templates.get(key);
   if (!model) {
     model = Kit.template((local) => (o.door ? recessedDoor(local, o) : recessedWindow(local, o, ratio)));
     templates.set(key, model);
   }
-  k.stamp(model);
+  k.stamp(model, o.glow);
 }

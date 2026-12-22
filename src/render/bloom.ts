@@ -24,6 +24,8 @@ export function createBloom(renderer: THREE.WebGLRenderer, type: THREE.TextureDa
     vec3 tap(vec2 offset){
       vec3 c=texture2D(inputMap,coord+offset*stepUV).rgb;
       float light=max(c.r,max(c.g,c.b));
+      // One broken pixel would otherwise spread into a black square.
+      if(isnan(light) || isinf(light)) return vec3(0.);
       return c*smoothstep(threshold-.18,threshold+.4,light);
     }
     void main(){

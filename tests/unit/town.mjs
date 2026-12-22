@@ -25,8 +25,8 @@ assert.notEqual(town.build(0, 0, WALL_COLORS), null);
 
 // The tallest building, and the edge of the map.
 for (let f = 0; f < MAX_FLOORS; f++) assert.equal(town.build(0, f, 1), null);
-assert.match(town.build(0, MAX_FLOORS, 1), /độ cao tối đa/);
-assert.match(town.build(-1, 0, 1), /mép bản đồ/);
+assert.equal(town.build(0, MAX_FLOORS, 1), 'height');
+assert.equal(town.build(-1, 0, 1), 'edge');
 for (let i = 0; i < CELLS; i++) assert.equal(cellAt(cellX(i), cellZ(i)), i);
 assert.equal(cellAt(MAP_SIZE / 2, 0), -1);
 

@@ -1,254 +1,369 @@
 import * as THREE from 'three';
+import { waterline } from '../environment/sea';
+import { rng } from '../render/kit';
+import type { BirdStatus } from '../ui/words';
+import { FLOCK_SIZE, newBird, resting, type Bird } from './bird';
 import { gullBatch } from './gull';
+import { chooseGate, glidePath, type Perch } from './landing';
+import { angleTo, moveBody, turnTo } from './motion';
+import { LOOKS, STANDING } from './plumage';
+import { createSkyline } from './skyline';
 
 const V = THREE.Vector3;
-const { clamp, smoothstep, damp } = THREE.MathUtils;
-const count = 7;
-const flight = () => ({
-  pos: new V(),
-  velocity: new V(),
-  next: new V(),
-  rotation: new THREE.Euler(0, 0, 0, 'YXZ'),
-  ridge: -1,
-  sitting: false,
-  fold: 0,
-  panic: 0,
-  rest: 0,
-  phase: 0,
-  status: 'Lượn gió',
-});
-type Gull = ReturnType<typeof flight>;
+const { clamp, damp } = THREE.MathUtils;
+/** Usual flying speed, in world units a second. */
+const PACE = 4.3;
+/** Birds of a feather: loose groups that share a way round the town. */
+const GROUPS = 3;
+/** Clear air kept above roofs, and above the waves when skimming them. */
+const CLEARANCE = 1.05,
+  SKIM = 0.4;
+/** A resting gull this close to building work flies off. */
+const STARTLE = 5.1;
+/** Share of the flock that may rest at once by day. */
+const RESTING = 0.45;
+/** Middle of the body above the water while swimming. */
+const FLOAT = 0.045;
+/** Wider than this on screen, in pixels, a bird is drawn with every feather. */
+const CLOSE = 70;
 
 export function createFlock(scene: THREE.Scene) {
-  const birds = Array.from({ length: count }, flight);
-  const near = gullBatch(scene, count, true),
-    far = gullBatch(scene, count, false);
+  const sizes = LOOKS.map((l) => l.size);
+  const birds = Array.from({ length: FLOCK_SIZE }, (_, i) => newBird(i, sizes));
+  const near = gullBatch(scene, FLOCK_SIZE, true),
+    far = gullBatch(scene, FLOCK_SIZE, false);
+  const random = rng(8117);
+  const skyline = createSkyline(waterline);
   const center = new V(),
     size = new V(),
-    goal = new V(),
-    away = new V();
-  const perches = new Map<number, THREE.Vector3>();
-  const buildings: THREE.Box3[] = [];
-  const sight = new THREE.Ray();
-  const point = new V();
-  // Test a short corridor ahead. A distant tower should not force the entire
-  // flock to climb vertically when leaving a low roof.
-  function highestAhead(b: Gull, destination: THREE.Vector3, ignore = -1) {
-    sight.origin.copy(b.pos);
-    sight.origin.y = 0;
-    sight.direction.subVectors(destination, b.pos);
-    sight.direction.y = 0;
-    const range = Math.min(10, sight.direction.length());
-    sight.direction.normalize();
-    let highest = 0;
-    buildings.forEach((box, i) => {
-      if (i === ignore || box.max.y <= highest) return;
-      if (
-        box.containsPoint(sight.origin) ||
-        (sight.intersectBox(box, point) && point.distanceToSquared(sight.origin) <= range * range)
-      )
-        highest = box.max.y;
-    });
-    return highest;
-  }
+    before = new V();
+  let perches: Perch[] = [],
+    boats: THREE.Vector3[] = [];
   let active = false,
     ceiling = 0,
-    time = 0,
-    orbit = 0;
-  const scale = (i: number) => 0.88 + 0.055 * (i % 4);
-  function takeoff(b: Gull, i: number) {
-    if (b.sitting || b.fold > 0.45) {
-      b.velocity.set(0, 2.5, 0);
-    }
-    b.sitting = false;
-    b.ridge = -1;
-    b.panic = 2.3 + 0.17 * i;
-    b.rest = 11 + i;
-  }
-  function land(b: Gull) {
-    let score = Infinity;
-    for (const [i, spot] of perches) {
-      if (birds.some((other) => other.ridge === i)) continue;
-      const cost = spot.distanceTo(b.pos) + 0.7 * (ceiling - spot.y);
-      if (cost < score) {
-        b.ridge = i;
-        score = cost;
+    time = 0;
+  const leaders = Array.from({ length: GROUPS }, (_, g) => ({ pos: new V(), yaw: 0, angle: g * 2.1 }));
+  const reach = () => Math.max(7, 0.34 * (size.x + size.z)) + 2.5;
+
+  // ---------- Decisions ----------
+  function takeoff(b: Bird, from?: THREE.Vector3) {
+    if (resting(b) || b.mode === 'final') {
+      b.climb = 2.4;
+      b.speed = 1.5;
+      b.burst = 1.5 + 0.5 * random();
+      // Leave towards open air, away from whatever startled it.
+      let best = Infinity,
+        way = b.rotation.y;
+      for (let n = 0; n < 12; n++) {
+        const yaw = b.rotation.y + (n * Math.PI) / 6;
+        const wall = Math.max(0, skyline.ahead(b.pos.x, b.pos.z, yaw, 6, 1.6) - b.pos.y);
+        const towards = from ? Math.cos(angleTo(yaw, Math.atan2(from.x - b.pos.x, from.z - b.pos.z))) : 0;
+        const cost = 2 * wall + 1.6 * towards + 0.35 * Math.abs(angleTo(b.rotation.y, yaw));
+        if (cost < best) [best, way] = [cost, yaw];
       }
-    }
-    if (b.ridge >= 0) b.panic = 0;
-    return b.ridge >= 0;
+      b.goal.set(b.pos.x + 9 * Math.sin(way), b.pos.y + 4, b.pos.z + 9 * Math.cos(way));
+    } else b.burst = Math.max(b.burst, 0.9);
+    b.mode = 'cruise';
+    b.perch = b.path = undefined;
+    b.timer = 12 + 14 * random();
   }
-  function scatter(point?: THREE.Vector3) {
-    birds.forEach((b, i) => {
-      if (!point || b.pos.distanceToSquared(point) < 26) takeoff(b, i);
+
+  const taken = (p: Perch) => birds.some((o) => o.perch && o.perch.spot.distanceToSquared(p.spot) < 0.3);
+  function headFor(b: Bird, perch: Perch) {
+    b.perch = perch;
+    const { gate, yaw } = chooseGate(b.pos, perch.spot, skyline);
+    b.gate.copy(gate);
+    b.approach = yaw;
+    b.mode = 'gate';
+    b.timer = 13;
+  }
+  function land(b: Bird) {
+    const free = perches.filter((p) => !taken(p));
+    if (!free.length) return false;
+    // One of the closest few, so that the flock does not always fill the same roofs.
+    free.sort((p, q) => p.spot.distanceTo(b.pos) - q.spot.distanceTo(b.pos));
+    headFor(b, free[Math.floor(random() ** 1.6 * Math.min(6, free.length))]);
+    return true;
+  }
+  /** Finds open water beside the town, away from the boats. */
+  function settleOnWater(b: Bird) {
+    for (let n = 0; n < 14; n++) {
+      const a = 6.28 * random(),
+        r = 0.55 + 0.4 * random();
+      const x = center.x + (size.x * r + 1.5) * Math.sin(a),
+        z = center.z + (size.z * r + 1.5) * Math.cos(a);
+      const dry = [0, 1, 2, 3].some(
+        (d) => skyline.at(x + 1.3 * Math.sin(d * 1.57), z + 1.3 * Math.cos(d * 1.57)) > waterline,
+      );
+      const spot = new V(x, waterline, z);
+      if (dry || boats.some((p) => p.distanceToSquared(spot) < 6)) continue;
+      const perch: Perch = { cell: -1, spot, place: 'onWater' };
+      if (taken(perch)) continue;
+      headFor(b, perch);
+      return true;
+    }
+    return false;
+  }
+  function decide(b: Bird, night: number) {
+    const resters = birds.filter((o) => o.perch).length;
+    b.timer = 9 + 9 * random();
+    if (night > 0.68) {
+      if (!land(b)) settleOnWater(b);
+      return;
+    }
+    const dice = random();
+    if (dice < 0.42 && resters < RESTING * FLOCK_SIZE) {
+      if (dice < 0.12 ? settleOnWater(b) : land(b)) return;
+    }
+    if (dice < 0.62) {
+      b.mode = 'soar';
+      const a = 6.28 * random();
+      b.gate.set(center.x + 0.3 * size.x * Math.sin(a), 0, center.z + 0.3 * size.z * Math.cos(a));
+      b.timer = 14 + 10 * random();
+    } else if (dice < 0.8) {
+      // A long low run beside the town.
+      b.mode = 'skim';
+      const a = Math.atan2(b.pos.x - center.x, b.pos.z - center.z) + (random() < 0.5 ? 1.5 : -1.5);
+      const r = reach() + 3;
+      b.gate.set(center.x + r * Math.sin(a), waterline + SKIM, center.z + r * Math.cos(a));
+      b.timer = 9;
+    } else b.mode = 'cruise';
+  }
+
+  // ---------- Flying ----------
+  function lead(dt: number) {
+    leaders.forEach((l, g) => {
+      const way = g % 2 ? -1 : 1,
+        r = reach() * (0.86 + 0.24 * Math.sin(0.11 * time + 2.2 * g)) + 1.4 * g;
+      l.angle += (way * PACE * dt) / r;
+      const x = center.x + r * Math.sin(l.angle) + 2 * Math.sin(0.23 * time + g),
+        z = center.z + r * Math.cos(l.angle) + 2 * Math.sin(0.19 * time + 2 * g);
+      const high = [ceiling + 1.6, 2.6 + 0.62 * ceiling, 2.2 + 0.3 * ceiling][g];
+      l.pos.set(x, high + 0.7 * Math.sin(0.31 * time + 3 * g), z);
+      l.yaw = l.angle + (way * Math.PI) / 2;
     });
   }
-  function layout(boxes: THREE.Box3[], ridges: (THREE.Vector3 | undefined)[]) {
+  function aim(b: Bird, i: number, dt: number) {
+    if (b.burst > 0.5) return;
+    if (b.mode === 'soar') {
+      const a = Math.atan2(b.pos.x - b.gate.x, b.pos.z - b.gate.z) + 0.85,
+        r = 3 + 0.5 * (i % 4);
+      b.gate.y = Math.max(b.gate.y, b.pos.y);
+      b.gate.y = Math.min(ceiling + 8, b.gate.y + 0.55 * dt);
+      b.goal.set(b.gate.x + r * Math.sin(a), b.gate.y, b.gate.z + r * Math.cos(a));
+    } else if (b.mode === 'skim' || b.mode === 'gate') b.goal.copy(b.gate);
+    else {
+      const l = leaders[i % GROUPS],
+        rank = Math.floor(i / GROUPS),
+        side = (rank % 2 ? -1 : 1) * 1.15 * Math.ceil(rank / 2),
+        behind = 3.2 - 1.25 * rank;
+      b.goal.set(
+        l.pos.x + behind * Math.sin(l.yaw) + side * Math.cos(l.yaw),
+        l.pos.y + 0.5 * Math.sin(0.7 * time + 2 * i),
+        l.pos.z + behind * Math.cos(l.yaw) - side * Math.sin(l.yaw),
+      );
+    }
+  }
+  const TURNS = [0, 0.45, -0.45, 0.95, -0.95, 1.6, -1.6];
+  function fly(b: Bird, dt: number) {
+    let dx = b.goal.x - b.pos.x,
+      dz = b.goal.z - b.pos.z;
+    const distance = Math.hypot(dx, dz);
+    for (const o of birds) {
+      // Room for the wings of the others.
+      if (o === b || resting(o)) continue;
+      const d2 = o.pos.distanceToSquared(b.pos);
+      if (d2 > 3.2) continue;
+      const push = (2.6 * (3.2 - d2)) / Math.max(0.2, d2);
+      dx += (b.pos.x - o.pos.x) * push;
+      dz += (b.pos.z - o.pos.z) * push;
+    }
+    const wanted = Math.atan2(dx, dz);
+    // Go round what cannot be climbed over in time.
+    const margin = b.mode === 'skim' ? SKIM : CLEARANCE,
+      sight = 3 + 1.4 * b.speed;
+    let yaw = wanted,
+      floor = -Infinity,
+      best = Infinity;
+    for (const turn of TURNS) {
+      const top = skyline.ahead(b.pos.x, b.pos.z, wanted + turn, Math.min(sight, distance + 2), 0.8);
+      const cost =
+        Math.abs(turn) +
+        0.55 * Math.max(0, top + margin - b.pos.y) +
+        0.12 * Math.abs(angleTo(b.rotation.y, wanted + turn));
+      if (cost < best) {
+        best = cost;
+        yaw = wanted + turn;
+        floor = top + margin;
+      }
+    }
+    turnTo(b, yaw, b.burst > 0 ? 3.4 : 1.55, dt);
+    const here = skyline.at(b.pos.x, b.pos.z);
+    const high = Math.max(b.goal.y, floor, here + 0.6);
+    const rise = b.burst > 0.4 ? 2.5 : clamp(1.1 * (high - b.pos.y), -1.9, 2.4);
+    b.climb = damp(b.climb, rise, 2.6, dt);
+    let pace = PACE + (b.mode === 'soar' ? -0.7 : b.mode === 'skim' ? 0.9 : 0);
+    if (b.mode === 'cruise' && b.burst <= 0)
+      pace += clamp(0.3 * (distance * Math.cos(angleTo(b.rotation.y, wanted)) - 3), -0.9, 1.9);
+    // Height buys speed and climbing costs it.
+    pace -= 0.45 * b.climb;
+    b.speed = damp(b.speed, clamp(pace, 2.6, 7), 1.5, dt);
+    b.velocity.set(b.speed * Math.sin(b.rotation.y), b.climb, b.speed * Math.cos(b.rotation.y));
+    b.pos.addScaledVector(b.velocity, dt);
+    // Never through a roof, not even one that has just been built.
+    if (b.pos.y < here + 0.35) b.pos.y = Math.min(here + 0.35, b.pos.y + 5 * dt);
+  }
+  const restingHeight = (b: Bird) => (b.perch!.cell < 0 ? FLOAT : STANDING) * b.size;
+
+  function step(b: Bird, i: number, dt: number, night: number) {
+    b.timer -= dt;
+    b.burst = Math.max(0, b.burst - dt);
+    if (b.mode === 'perched' || b.mode === 'afloat') {
+      if (b.timer <= 0 && night < 0.6) {
+        takeoff(b);
+        return;
+      }
+      b.speed = b.climb = 0;
+      b.velocity.set(0, 0, 0);
+      const { spot, facing } = b.perch!;
+      if (b.mode === 'afloat') {
+        // Ride the waves and drift about.
+        b.rotation.y += 0.12 * Math.sin(0.4 * time + i) * dt;
+        spot.x += 0.05 * Math.sin(b.rotation.y) * dt;
+        spot.z += 0.05 * Math.cos(b.rotation.y) * dt;
+        b.pos.set(spot.x, spot.y + restingHeight(b) + 0.022 * Math.sin(1.9 * time + 2 * i), spot.z);
+        b.rotation.z = 0.05 * Math.sin(1.4 * time + i);
+      } else {
+        if (facing !== undefined) b.turning = clamp(3 * angleTo(b.rotation.y, facing), -2.4, 2.4);
+        else b.turning = 0;
+        b.rotation.y += b.turning * dt;
+        b.pos.copy(spot);
+        b.pos.y += restingHeight(b);
+      }
+      return;
+    }
+    if (b.mode === 'final') {
+      b.clock += dt;
+      before.copy(b.pos);
+      b.path!.at(b.clock, b.pos);
+      if (dt > 0) {
+        b.velocity.subVectors(b.pos, before).divideScalar(dt);
+        b.speed = Math.hypot(b.velocity.x, b.velocity.z);
+        b.climb = b.velocity.y;
+        if (b.speed > 0.35) turnTo(b, Math.atan2(b.velocity.x, b.velocity.z), 5, dt);
+      }
+      if (b.clock < b.path!.seconds) return;
+      b.path = undefined;
+      b.mode = b.perch!.cell < 0 ? 'afloat' : 'perched';
+      b.timer = 14 + 22 * random();
+      b.gaze.time = 0.7;
+      return;
+    }
+    const wantsRoost = night > 0.68 && b.mode !== 'gate' && b.burst <= 0;
+    if (b.timer <= 0 || wantsRoost) decide(b, night);
+    if (b.mode === 'skim' && Math.hypot(b.gate.x - b.pos.x, b.gate.z - b.pos.z) < 2.5) b.mode = 'cruise';
+    if (b.mode === 'gate') {
+      const away = Math.hypot(b.gate.x - b.pos.x, b.gate.z - b.pos.z);
+      if (away < 2.2 || (away < 5 && b.timer < 4)) {
+        const spot = before.copy(b.perch!.spot);
+        spot.y += restingHeight(b);
+        b.path = glidePath(b.pos, b.velocity, spot, b.approach, skyline);
+        b.clock = 0;
+        b.mode = 'final';
+        return;
+      }
+    }
+    aim(b, i, dt);
+    fly(b, dt);
+  }
+
+  function describe(b: Bird): BirdStatus {
+    if (b.mode === 'perched' || b.mode === 'afloat') {
+      const place = b.perch!.place;
+      if (place === 'onWater') return b.asleep > 0.6 ? 'adrift' : 'swimming';
+      return b.asleep > 0.6 ? 'asleep' : place;
+    }
+    if (b.mode === 'final') return 'landing';
+    if (b.burst > 0) return 'leaving';
+    if (b.mode === 'gate') return 'searching';
+    if (b.mode === 'soar') return 'soaring';
+    if (b.mode === 'skim') return 'skimming';
+    return b.power > 0.35 ? 'flying' : 'gliding';
+  }
+
+  // ---------- The town has changed ----------
+  function layout(boxes: THREE.Box3[], spots: Perch[], moored: THREE.Vector3[]) {
     const bounds = new THREE.Box3();
-    buildings.length = 0;
-    boxes.forEach((box) => {
-      bounds.union(box);
-      if (!box.isEmpty()) {
-        box.expandByScalar(0.33);
-        box.min.y = Math.min(0, box.min.y);
-      }
-      buildings.push(box);
-    });
+    const solid = boxes.filter((box) => !box.isEmpty());
+    for (const box of solid) bounds.union(box);
     const first = !active;
     active = !bounds.isEmpty();
-    perches.clear();
+    perches = spots;
+    boats = moored;
     if (!active) return;
+    skyline.rebuild(solid, bounds);
     bounds.getCenter(center);
     bounds.getSize(size);
     ceiling = bounds.max.y;
-    ridges.forEach((spot, i) => {
-      if (spot) perches.set(i, spot);
-    });
-    birds.forEach((b, i) => {
-      if (first) {
-        Object.assign(b, flight());
-        b.pos.set(center.x + (i - 3) * 1.72, ceiling + 1.35 + 0.38 * (i % 3), center.z + size.z * 0.47 + 1 + (i % 2));
-        b.velocity.set(3, 0, -0.43);
-        b.rotation.y = 1.72;
-        b.phase = i * 1.78;
-        b.rest = 5 + i * 2.4;
-        if (i < 2 && land(b)) {
-          b.sitting = true;
-          b.velocity.setScalar(0);
-          b.fold = 1;
-          b.pos.copy(perches.get(b.ridge)!);
-          b.pos.y += 0.19 * scale(i);
-          b.rotation.y = i === 0 ? -1.1 : 0.84;
+    if (first) {
+      lead(0);
+      birds.forEach((old, i) => {
+        const b = Object.assign(old, newBird(i, sizes));
+        const l = leaders[i % GROUPS],
+          rank = Math.floor(i / GROUPS);
+        b.pos.set(l.pos.x - 1.4 * rank * Math.sin(l.yaw), l.pos.y + 0.3 * rank, l.pos.z - 1.4 * rank * Math.cos(l.yaw));
+        b.rotation.y = l.yaw;
+        // Some are already at rest, the first one on a roof.
+        if (i % 4 !== 0) return;
+        const free = perches.filter((p) => !taken(p));
+        const perch = i ? free[Math.floor(random() * free.length)] : free[0];
+        if (!perch) return;
+        b.perch = perch;
+        b.mode = 'perched';
+        b.pose.fold = b.pose.neck = 1;
+        b.rotation.set(-0.2, perch.facing ?? [-1.1, 0.84, 2.2, 0.2][i / 4], 0);
+        b.pose.legs = 0.2;
+        b.pose.headPitch = 0.17;
+        b.pos.copy(perch.spot);
+        b.pos.y += restingHeight(b);
+        b.timer = 9 + 6 * i;
+      });
+      return;
+    }
+    for (const b of birds) {
+      if (b.perch) {
+        const now =
+          b.perch.cell < 0
+            ? skyline.at(b.perch.spot.x, b.perch.spot.z) <= waterline && b.perch
+            : perches.find((p) => p.spot.distanceToSquared(b.perch!.spot) < 0.01);
+        if (now) b.perch = now;
+        else {
+          const sat = resting(b);
+          takeoff(b, sat ? b.perch.spot : undefined);
         }
-      } else if (b.ridge >= 0) {
-        const spot = perches.get(b.ridge);
-        if (!spot || (b.sitting && spot.distanceToSquared(b.pos) > 0.08)) takeoff(b, i);
       }
-      // A new floor can take the entire space formerly occupied by a perched bird.
-      // Clear that volume immediately, even when animation is paused.
-      if (!b.sitting && b.ridge < 0) {
-        for (const box of buildings) {
-          if (!box.containsPoint(b.pos)) continue;
-          b.pos.y = box.max.y + 0.5;
-          b.fold = 0;
-          takeoff(b, i);
-        }
-      }
-    });
+      // A new floor can fill the place of a bird. Clear it at once, even with the animation paused.
+      const top = skyline.at(b.pos.x, b.pos.z);
+      if (!resting(b) && b.mode !== 'final' && b.pos.y < top + 0.1) b.pos.y = top + 0.4;
+    }
   }
 
-  // A moving formation around the waterfront, with local alignment and separation.
-  // Compute all target velocities before moving any bird.
-  function steer(b: Gull, i: number, dt: number, night: number) {
-    b.rest -= dt;
-    b.panic = Math.max(0, b.panic - dt);
-    if (b.sitting && b.rest <= 0 && night < 0.6) takeoff(b, i);
-    if (b.sitting) return;
-    if (
-      b.ridge < 0 &&
-      b.panic <= 0 &&
-      (b.rest <= 0 || night > 0.68) &&
-      (night > 0.68 || birds.filter((o) => o.ridge >= 0).length < 3)
-    ) {
-      if (!land(b)) b.rest = 4;
-    }
-    const spot = perches.get(b.ridge);
-    if (spot) {
-      // Approach above the roof line. Only descend inside the clear ridge column.
-      goal.copy(spot);
-      const dist = Math.hypot(goal.x - b.pos.x, goal.z - b.pos.z);
-      goal.y += 0.19 * scale(i);
-      const obstacle = highestAhead(b, spot, b.ridge);
-      const clearance = Math.max(0, obstacle + 1.1 - goal.y);
-      goal.y += Math.max(clearance * smoothstep(dist, 0.16, 1.5), Math.min(dist * 0.68, 6));
-      if (dist < 0.055 && Math.abs(b.pos.y - goal.y) < 0.045) {
-        b.sitting = true;
-        b.pos.copy(goal);
-        b.velocity.setScalar(0);
-        b.rest = 9 + i * 1.4;
-        return;
-      }
-      b.next.subVectors(goal, b.pos).multiplyScalar(2.25).clampLength(0, 4.8);
-      if (dist > 1.5 && b.pos.y < obstacle + 0.68) b.next.set(0, 3.4, 0);
-      return;
-    }
-    const a = orbit + (i - 3) * 0.148 + 0.044 * Math.sin(time * 0.82 + i);
-    const rx = Math.max(6, size.x * 0.57) + 1.3 * Math.sin(time * 0.37 + i * 3);
-    const rz = Math.max(5, size.z * 0.57) + 1.5 * Math.sin(time * 0.39 + i);
-    goal.set(
-      center.x + rx * Math.sin(a),
-      ceiling + 2.22 + 0.92 * Math.sin(2 * a + i * 0.71) + 0.32 * Math.sin(time * 0.82 + i),
-      center.z + rz * Math.cos(a) + 1.63 * Math.sin(2 * a),
-    );
-    const obstacle = highestAhead(b, goal);
-    // Rise sharply only for an obstruction directly ahead, otherwise climb
-    // while flying towards the flock.
-    if (b.pos.y < obstacle + 0.72) {
-      b.next.set(0, 3.6, 0);
-      return;
-    }
-    goal.y = Math.max(obstacle + 1.25, goal.y - (ceiling - obstacle) * 0.48);
-    b.next.subVectors(goal, b.pos).multiplyScalar(0.94);
-    b.next.x += 3.5 * Math.cos(a);
-    b.next.z -= 3.5 * Math.sin(a);
-    for (const other of birds) {
-      if (other === b || other.ridge >= 0) continue;
-      away.subVectors(b.pos, other.pos);
-      const d = away.lengthSq();
-      if (d < 4.4) b.next.addScaledVector(away, (4.4 - d) / Math.max(d, 0.12));
-      if (d < 16) b.next.lerp(other.velocity, 0.048);
-    }
-    if (b.panic > 0) {
-      const kick = Math.min(1, b.panic);
-      b.next.x += Math.sin(i * 2.4) * kick * 5;
-      b.next.z += Math.cos(i * 2.4) * kick * 5;
-      b.next.y += 3.2 * kick;
-    }
-    b.next.clampLength(2.5, b.panic > 0 ? 6.6 : 4.7);
-    if (b.pos.y < obstacle + 1.25) b.next.y = Math.max(0.8, b.next.y);
-  }
   function animate(dt: number, night: number, camera: THREE.PerspectiveCamera) {
     if (active) {
       time += dt;
-      orbit += (dt * 3.4) / Math.max(6, (size.x + size.z) * 0.285);
-      if (dt > 0) birds.forEach((b, i) => steer(b, i, dt, night));
-      birds.forEach((b, i) => {
-        const v = b.velocity;
-        if (!b.sitting) {
-          v.lerp(b.next, 1 - Math.exp(-(b.ridge >= 0 ? 6 : 2.8) * dt));
-          b.pos.addScaledVector(v, dt);
-        }
-        const speed = Math.hypot(v.x, v.z);
-        const yaw = speed > 0.2 ? Math.atan2(v.x, v.z) : b.rotation.y;
-        const turn = Math.atan2(Math.sin(yaw - b.rotation.y), Math.cos(yaw - b.rotation.y));
-        b.rotation.y += turn * (1 - Math.exp(-5 * dt));
-        b.rotation.z = damp(b.rotation.z, clamp(-turn * 1.46, -0.66, 0.66), 4, dt);
-        b.rotation.x = damp(b.rotation.x, clamp(-v.y * 0.105, -0.38, 0.19), 6, dt);
-        const target = perches.get(b.ridge);
-        const landing = target && b.pos.distanceToSquared(target) < 0.22;
-        b.fold = damp(b.fold, b.sitting ? 1 : landing ? 0.44 : 0, 7, dt);
-        const flap = b.sitting
-          ? 0
-          : b.panic > 0 || b.ridge >= 0
-            ? 1
-            : smoothstep(Math.sin(time * 1.18 + i * 1.74) + 0.27 * v.y, -0.25, 0.55);
-        b.phase += dt * (b.panic > 0 ? 18 : 12 + i * 0.31);
-        const stroke = flap * 0.94 * Math.sin(b.phase) + 0.04 * Math.sin(time * 1.5 + i);
-        const flex = flap * 0.46 * Math.max(0, Math.cos(b.phase));
-        const turnHead = (b.sitting ? 0.6 : 0.11) * Math.sin(time * 1.55 + i) * Math.cos(time * 0.82);
-        b.status = b.sitting
-          ? 'Đậu trên mái'
-          : b.panic > 0
-            ? 'Cất cánh'
-            : b.ridge >= 0
-              ? 'Hạ cánh'
-              : flap > 0.4
-                ? 'Vỗ cánh'
-                : 'Lượn gió';
+      if (dt > 0) {
+        lead(dt);
+        birds.forEach((b, i) => {
+          step(b, i, dt, night);
+          moveBody(b, dt, time, night, random);
+        });
+      }
+      for (const b of birds) {
+        b.status = describe(b);
         const pixels =
           (innerHeight * camera.projectionMatrix.elements[5] * 0.72) / Math.max(0.1, b.pos.distanceTo(camera.position));
-        (pixels > 154 ? near : far).add(b.pos, b.rotation, scale(i), stroke, flex, b.fold, turnHead);
-      });
+        (pixels > CLOSE ? near : far).add(b.pos, b.rotation, b.look, b.size, b.pose);
+      }
     }
     near.flush();
     far.flush();
@@ -257,17 +372,22 @@ export function createFlock(scene: THREE.Scene) {
     birds,
     layout,
     animate,
-    scatter,
+    /** Sends up the birds near a point, or all of them. */
+    scatter(point?: THREE.Vector3) {
+      for (const b of birds) if (!point || b.pos.distanceTo(point) < STARTLE) takeoff(b, point ?? center);
+    },
     get active() {
       return active;
     },
+    /** Sends a resting bird up, or a flying one down. False when there is nowhere to land. */
     toggle(i: number) {
       const b = birds[i];
-      if (b.ridge >= 0) {
-        takeoff(b, i);
+      if (b.perch) {
+        takeoff(b);
         return true;
       }
-      return land(b);
+      b.burst = 0;
+      return land(b) || settleOnWater(b);
     },
   };
 }

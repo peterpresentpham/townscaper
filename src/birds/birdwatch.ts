@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Flock } from './flock';
+import { resting } from './bird';
+import { angleTo } from './motion';
+import { LOOKS } from './plumage';
+import { translated, words } from '../ui/language';
+
+/** Seconds the camera takes to reach another bird. */
+const TRAVEL = 1.1;
+/** After the player has turned the view, it stops following the bird's turns for this long. */
+const HANDS_ON = 4;
 
 export function birdwatch(
   flock: Flock,
@@ -10,7 +19,15 @@ export function birdwatch(
 ) {
   const el = (id: string) => document.getElementById(id)!;
   const saved = { pos: new THREE.Vector3(), target: new THREE.Vector3(), near: 0, min: 0, angle: 0 };
-  const offset = new THREE.Vector3();
+  const offset = new THREE.Vector3(),
+    from = { pos: new THREE.Vector3(), target: new THREE.Vector3() },
+    aim = new THREE.Vector3(),
+    lens = new THREE.Vector3();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let travel = 1,
+    heading = 0,
+    handled = 0;
+  orbit.addEventListener('start', () => (handled = HANDS_ON));
   let index = -1;
   const savedButtons = { ...orbit.mouseButtons };
   const savedTouches = { ...orbit.touches };
@@ -31,17 +48,40 @@ export function birdwatch(
       camera.lookAt(bird);
     }
   }
-  function choose(i: number) {
+  /** Aims a little below the bird, so that it stands clear of the card at the bottom. */
+  function frame(bird: THREE.Vector3, distance: number) {
+    aim.copy(bird);
+    aim.y -= 0.05 * distance;
+    return aim;
+  }
+  function introduce() {
+    if (index < 0) return;
+    const { names, kinds } = words().birds;
+    el('birdName').textContent = names[index];
+    el('birdKind').textContent = kinds[LOOKS[flock.birds[index].look].kind];
+  }
+  translated(introduce);
+  function choose(i: number, cut = false) {
     index = (i + flock.birds.length) % flock.birds.length;
     const bird = flock.birds[index];
-    el('birdName').textContent = 'Hải âu ' + (index + 1) + ' / ' + flock.birds.length;
-    const distance = bird.sitting ? 2.05 : 3.15;
+    const look = LOOKS[bird.look];
+    introduce();
+    el('birdCount').textContent = `${index + 1}/${flock.birds.length}`;
+    el('birdBadge').style.setProperty('--back', look.colours[1]);
+    el('birdBadge').style.setProperty('--head', look.colours[2]);
+    el('birdBadge').style.setProperty('--bill', look.colours[3]);
+    const rests = resting(bird);
+    from.pos.copy(camera.position);
+    from.target.copy(orbit.target);
+    travel = cut || calm ? 1 : 0;
+    heading = bird.rotation.y;
+    handled = 0;
+    const distance = rests ? 1.9 : 3.3;
     const angle = bird.rotation.y + (bird.rotation.y > 0 ? -0.84 : 0.84);
-    offset
-      .set(Math.sin(angle), bird.sitting ? 0.41 : 0.36, Math.cos(angle))
-      .setLength(distance / Math.min(1, camera.aspect));
-    orbit.target.copy(bird.pos);
+    offset.set(Math.sin(angle), rests ? 0.36 : 0.42, Math.cos(angle)).setLength(distance / Math.min(1, camera.aspect));
+    orbit.target.copy(frame(bird.pos, offset.length()));
     camera.position.copy(orbit.target).add(offset);
+    lens.copy(offset);
     orbit.saveState();
     orbit.reset();
     camera.updateMatrixWorld();
@@ -66,7 +106,7 @@ export function birdwatch(
   function start(i: number) {
     if (index < 0) {
       if (!flock.active) {
-        toast('Xây một bến hoặc căn nhà để đón hải âu');
+        toast(words().toast.noBirds);
         return;
       }
       saved.pos.copy(camera.position);
@@ -86,25 +126,46 @@ export function birdwatch(
       el('birds').ariaPressed = 'true';
       el('hint').hidden = true;
     }
-    choose(i);
+    choose(i, true);
   }
-  function follow(motion: boolean) {
+  function follow(motion: boolean, dt: number) {
     if (index < 0) return;
     if (!flock.active) {
       exit();
       return;
     }
     const b = flock.birds[index];
-    offset.subVectors(b.pos, orbit.target);
-    camera.position.add(offset);
-    orbit.target.copy(b.pos);
+    handled = Math.max(0, handled - dt);
+    if (travel >= 1) {
+      // Let the bird pull ahead a little, as a person with a camera would.
+      frame(b.pos, camera.position.distanceTo(orbit.target)).sub(orbit.target);
+      const lag = motion ? 1 - Math.exp(-16 * dt) : 1;
+      offset.copy(aim).multiplyScalar(aim.length() > 3 ? 1 : lag);
+      camera.position.add(offset);
+      orbit.target.add(offset);
+      // Swing round with the bird, unless the player is choosing the angle.
+      const swing = angleTo(heading, b.rotation.y);
+      const share = resting(b) || handled > 0 ? 0 : 0.8 * swing * (1 - Math.exp(-1.6 * dt));
+      heading = resting(b) || handled > 0 ? b.rotation.y : heading + share / 0.8;
+      lens.subVectors(camera.position, orbit.target).applyAxisAngle(camera.up, share);
+      camera.position.copy(orbit.target).add(lens);
+    } else {
+      // Fly over to the chosen bird, which may be moving itself.
+      travel = Math.min(1, travel + dt / TRAVEL);
+      const t = travel * travel * (3 - 2 * travel);
+      orbit.target.lerpVectors(from.target, frame(b.pos, lens.length()), t);
+      camera.position.lerpVectors(from.pos, aim.add(lens), t);
+      camera.position.y += Math.sin(Math.PI * t) * Math.min(2.5, 0.12 * from.target.distanceTo(b.pos));
+    }
     orbit.update();
-    clearSight(b.pos);
-    const action = b.ridge >= 0 ? 'Cất cánh' : 'Đậu mái';
+    if (travel >= 1) clearSight(orbit.target);
+    const text = words().birds;
+    const action = b.perch ? text.rise : text.settle;
     el('birdPause').hidden = !motion;
     el('birdResume').hidden = motion;
-    const status = motion ? b.status : 'Tạm dừng';
-    if (el('birdAction').textContent !== action) el('birdAction').textContent = action;
+    const status = text.status[motion ? b.status : 'paused'];
+    if (el('birdActionText').textContent !== action) el('birdActionText').textContent = action;
+    document.getElementById('birdBar')!.classList.toggle('resting', !!b.perch);
     if (el('birdState').textContent !== status) el('birdState').textContent = status;
   }
   function resume() {
@@ -113,7 +174,7 @@ export function birdwatch(
   function action() {
     if (index < 0) return;
     resume();
-    if (!flock.toggle(index)) toast('Chưa có sống mái trống để đậu');
+    if (!flock.toggle(index)) toast(words().toast.noPerch);
   }
   const screen = new THREE.Vector3();
   function tap(e: PointerEvent) {
@@ -145,7 +206,6 @@ export function birdwatch(
   el('scatter').onclick = () => {
     resume();
     flock.scatter();
-    toast('Đàn chim tung cánh');
   };
   return {
     start,

@@ -14,7 +14,6 @@ export interface Weather {
 }
 type Sky = Pick<Weather, 'overcast' | 'rain' | 'snow' | 'mist' | 'storm'>;
 interface Kind {
-  label: string;
   sky: Partial<Sky>;
   /** Chance of being picked next, and how long it stays, in seconds. */
   odds: number;
@@ -22,12 +21,12 @@ interface Kind {
 }
 
 export const KINDS = {
-  clear: { label: 'Quang đãng', sky: {}, odds: 5, stay: [60, 110] },
-  cloudy: { label: 'Nhiều mây', sky: { overcast: 0.75 }, odds: 2, stay: [35, 60] },
-  rain: { label: 'Mưa', sky: { overcast: 0.95, rain: 0.55, mist: 0.15 }, odds: 2, stay: [40, 70] },
-  storm: { label: 'Giông', sky: { overcast: 1, rain: 1, mist: 0.2, storm: 1 }, odds: 1, stay: [40, 60] },
-  fog: { label: 'Sương mù', sky: { overcast: 0.5, mist: 1 }, odds: 1, stay: [35, 55] },
-  snow: { label: 'Tuyết', sky: { overcast: 0.8, snow: 1, mist: 0.2 }, odds: 1, stay: [70, 100] },
+  clear: { sky: {}, odds: 5, stay: [60, 110] },
+  cloudy: { sky: { overcast: 0.75 }, odds: 2, stay: [35, 60] },
+  rain: { sky: { overcast: 0.95, rain: 0.55, mist: 0.15 }, odds: 2, stay: [40, 70] },
+  storm: { sky: { overcast: 1, rain: 1, mist: 0.2, storm: 1 }, odds: 1, stay: [40, 60] },
+  fog: { sky: { overcast: 0.5, mist: 1 }, odds: 1, stay: [35, 55] },
+  snow: { sky: { overcast: 0.8, snow: 1, mist: 0.2 }, odds: 1, stay: [70, 100] },
 } satisfies Record<string, Kind>;
 export type WeatherKind = keyof typeof KINDS;
 export type WeatherChoice = WeatherKind | 'auto';

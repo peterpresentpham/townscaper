@@ -16,6 +16,56 @@ const RIDGE = 1.35,
   DROP = WALL_TOP - EAVE * PITCH, // height of the eave line
   SOFFIT = 0.5, // how far the eave lining reaches back over a bevelled corner
   COURSES: Vec3 = [DROP, RIDGE, 7];
+/** Share of roofs with a chimney. */
+const CHIMNEYS = 0.18;
+/** Fired clay from one kiln or another. Every wall colour has the one that suits it. */
+const CLAY = [
+  '#b8503f',
+  '#d2734b',
+  '#b35a43',
+  '#c8674a',
+  '#c97050',
+  '#a94b3c',
+  '#cf7f55',
+  '#9c4a40',
+  '#bd5a47',
+  '#c06a4c',
+];
+/** Width of one round tile, as in the roof pattern, and how far its lip sticks out and up. */
+const TILE = 0.4,
+  LIP = 0.07,
+  CREST = 0.085;
+
+/** The ends of the lowest row of tiles: a wavy edge along the eave. */
+function eaveTiles(k: Kit, left: number, right: number, y: number, out: number, color: string) {
+  const vertices: Vec3[] = [];
+  const back = 0.3,
+    steps = 5;
+  for (let n = Math.ceil((-H - left) / TILE - 0.2); (n + 0.8) * TILE <= H + right; n++) {
+    const rim = (s: number, z: number, high: number): Vec3 => {
+      const a = (Math.PI * s) / steps;
+      return [(n + 0.5 - 0.47 * Math.cos(a)) * TILE, y - (z - out) * PITCH + high * Math.sin(a) + 0.004, z];
+    };
+    const front = out + LIP;
+    for (let s = 0; s < steps; s++) {
+      const a = rim(s, front, CREST),
+        b = rim(s + 1, front, CREST),
+        c = rim(s + 1, out - back, 0.012),
+        d = rim(s, out - back, 0.012);
+      vertices.push(a, b, c, a, c, d);
+      // The dark hollow under the tile.
+      if (s)
+        vertices.push(rim(0, front - 0.012, CREST), rim(s + 1, front - 0.012, CREST), rim(s, front - 0.012, CREST));
+    }
+  }
+  const perTile = 6 * steps + 3 * (steps - 1);
+  let at = 0;
+  polygons(k, vertices, color, Surface.Plain, (c) => {
+    const inTile = at++ % perTile,
+      hollow = inTile >= 6 && (inTile - 6) % 9 >= 6;
+    c.multiplyScalar(hollow ? 0.3 : 0.86 + 0.24 * hash(Math.floor((at - 1) / perTile), Math.round(out * 100), 5));
+  });
+}
 
 // The gable reaches out to both eave tips and closes the end of each boxed eave.
 function gableWall(k: Kit, town: Town, i: number, d: number, left: number, right: number, color: string) {
@@ -45,7 +95,7 @@ export function districtRoof(k: Kit, town: Town, i: number, f: number, color: st
   const end = links.length === 1 ? (links[0] + 2) % 4 : -1;
   const axis = hash(i, 23) < 0.5 ? 0 : 1;
   const high = RIDGE;
-  const tile = color === C.walls[1] || color === C.walls[4] ? '#d7744e' : '#b94f42';
+  const tile = CLAY[Math.max(0, C.walls.indexOf(color))];
   const gables = [0, 1, 2, 3].map((d) => (end === d || (!links.length && d % 2 === axis)) && !town.hasAt(i, d, f + 1));
   const over = [0, 1, 2, 3].map((d) => (town.hasAt(i, d, f) ? 0 : gables[d] ? VERGE : EAVE));
   for (let d = 0; d < 4; d++)
@@ -77,7 +127,7 @@ export function districtRoof(k: Kit, town: Town, i: number, f: number, color: st
           peak: Vec3 = [0, high, 0];
         polygons(k, [a, b, peak], tile, Surface.Tile, undefined, COURSES);
         // Sloped skylight follows the pitch of the exposed roof plane.
-        if (!town.hasAt(i, d, f + 1) && hash(i, d, 53) < 0.34 && !(d === 2 && hash(i, 77) < 0.48)) {
+        if (!town.hasAt(i, d, f + 1) && hash(i, d, 53) < 0.34 && !(d === 2 && hash(i, 77) < CHIMNEYS)) {
           const pitch = Math.atan(PITCH);
           const dz = 1.01;
           k.at([-0.22, high - dz * Math.tan(pitch) + 0.047, dz], 0, () => {
@@ -97,6 +147,14 @@ export function districtRoof(k: Kit, town: Town, i: number, f: number, color: st
           x = (right - left) / 2;
         k.box(width, 0.11, 0.1, [x, y - 0.03, out - 0.03], '#773e46');
         // The lining stops just inside a gable wall. Only the fascia runs on to the verge.
+        eaveTiles(
+          k,
+          gables[(d + 3) % 4] ? VERGE - 0.08 : left - 0.06,
+          gables[(d + 1) % 4] ? VERGE - 0.08 : right - 0.06,
+          y,
+          out,
+          tile,
+        );
         const l = gables[(d + 3) % 4] ? -0.03 : left - 0.03,
           r = gables[(d + 1) % 4] ? -0.03 : right - 0.03;
         const lining = S + l + r,
@@ -105,7 +163,8 @@ export function districtRoof(k: Kit, town: Town, i: number, f: number, color: st
         k.box(lining, 0.03, EAVE + SOFFIT, [middle, y - 0.1, out - (EAVE + SOFFIT) / 2 - 0.04], '#d9c4a6');
       }
     });
-  if (hash(i, 77) < 0.48) {
+  if (hash(i, 77) < CHIMNEYS) {
+    if (hash(i, 78) < 0.55) k.chimney([0.56, 2.1, -0.43]);
     k.box(0.36, 1.3, 0.39, [0.56, 1.12, -0.43], color, { surface: Surface.Lime });
     k.box(0.46, 0.12, 0.48, [0.56, 1.79, -0.43], C.cream);
     for (const x of [0.465, 0.655]) {

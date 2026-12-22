@@ -2,7 +2,9 @@ import type { FacadeDetail } from './facadeDetail';
 import { piercedWall, insert, skirting } from './openings';
 import { floorLayout, isStreet } from './facadeLayout';
 import { cutCorners } from './walls';
-import { clockTower, terrace, upperFace } from './facades';
+import { upperFace } from './facades';
+import { crown } from './towers';
+import { laundry, quayside, shopSign, vine } from './life';
 import { deck, casement, districtRoof } from './architecture';
 import { Surface } from '../render/surfaces';
 // Luật tự ghép: nhìn 4 ô bên cạnh rồi quyết định dựng mảnh nào.
@@ -17,7 +19,7 @@ const G = 2.55,
   U = 2.1,
   H = S / 2,
   Q = Math.PI / 2;
-export type Feature = 'Cầu cảng' | 'Sân trong' | 'Vườn biển' | 'Nhà bốn tầng' | 'Gác bắc qua phố' | 'Nhà trên biển';
+export type Feature = 'pier' | 'courtyard' | 'garden' | 'tall' | 'overpass' | 'stilts';
 export const FEATURE_COUNT = 6;
 export const floorY = (f: number) => (f ? G + (f - 1) * U : 0);
 const isWet = (c?: Cell) => c?.t === 'water' || c?.t === 'bridge';
@@ -81,6 +83,7 @@ function quay(k: Kit, town: Town, i: number) {
       if (!town.has(i, 0) && n?.t !== 'bridge') {
         for (let j = -2; j <= 2; j++) k.box(0.045, 0.48, 0.045, [j * 0.72, 0.23, 0.13], C.iron);
         k.box(S, 0.052, 0.052, [0, 0.47, 0.13], C.iron);
+        quayside(k, town, i, d);
       }
     });
   }
@@ -104,8 +107,8 @@ function yard(k: Kit, town: Town, i: number): Feature | null {
   k.box(1.55, 0.2, 1.55, [0, 0.1, 0], C.cream);
   k.box(1.4, 0.08, 1.4, [0, 0.21, 0], '#78b973');
 
-  k.plant('crown', [0, 0, 0]);
-  return enclosed ? 'Sân trong' : 'Vườn biển';
+  k.plant('tree', [0, 0, 0]);
+  return enclosed ? 'courtyard' : 'garden';
 }
 
 export function buildCell(
@@ -146,8 +149,9 @@ export function buildCell(
         for (const z of [-1.38, 0, 1.38]) k.box(0.1, 0.58, 0.1, [x, 0.26, z], C.iron);
       }
     });
-    found.push('Cầu cảng');
+    found.push('pier');
   }
+  laundry(k, town, i, floorY(1));
   cell.rooms.forEach((tone, f) => {
     if (tone === null) return;
     const y = floorY(f),
@@ -161,7 +165,7 @@ export function buildCell(
     }
     if (f && !town.has(i, f - 1)) {
       deck(k, town, i, f, y);
-      found.push(isWet(cell) ? 'Nhà trên biển' : 'Gác bắc qua phố');
+      found.push(isWet(cell) ? 'stilts' : 'overpass');
     }
     if (depth)
       cutCorners(k, town, i, f, y, height, C.walls[tone], shade, (width) => {
@@ -171,12 +175,13 @@ export function buildCell(
     for (const face of faces)
       k.on(face.frame.place, y, () => {
         detail?.add(face, y);
+        if (depth) vine(k, town, i, face, f, height);
         if (depth) piercedWall(k, face, height, C.walls[tone], shade);
         for (const o of face.openings)
           k.at([o.x, o.y, 0], 0, () => {
             if (depth) insert(k, o, depth);
             else if (o.door) arch(k, true);
-            else casement(k, o.lit, o.shutters);
+            else casement(k, o.glow < 0.3, o.shutters);
           });
         if (f) {
           upperFace(k, face, f, tone);
@@ -186,6 +191,7 @@ export function buildCell(
         else k.box(face.frame.length, 0.24, 0.08, [0, 0.12, 0], C.cream);
 
         if (face.entrance) {
+          shopSign(k, i, face);
           const { lampX } = face;
           k.box(0.095, 0.19, 0.27, [lampX, 1.54, 0.13], C.iron);
           k.add(new THREE.SphereGeometry(0.112, 24, 16), '#ffe5aa', { p: [lampX, 1.6, 0.26], glow: true });
@@ -200,35 +206,13 @@ export function buildCell(
     const isolated = ![0, 1, 2, 3].some((d) => town.hasAt(i, d, f));
     if (isolated && (f >= 3 || (f > 0 && hash(i, 47) < 0.33))) {
       k.at([0, floorY(f + 1), 0], 0, () => {
-        if (f < 3) terrace(k, tone);
-        else if (tone === 1 || hash(i, 82) < 0.5) beacon(k);
-        else clockTower(k, C.walls[tone]);
+        crown(k, town, i, f, tone);
       });
       return;
     }
     if (f === cell.rooms.length - 1) ridge(floorY(f + 1) + 1.42);
     k.at([0, floorY(f + 1), 0], 0, () => districtRoof(k, town, i, f, C.walls[tone]));
   });
-  if (cell.rooms.length >= 4 && cell.rooms.slice(0, 4).every((v) => v !== null)) found.push('Nhà bốn tầng');
+  if (cell.rooms.length >= 4 && cell.rooms.slice(0, 4).every((v) => v !== null)) found.push('tall');
   return found;
-}
-
-// Hải đăng trên nóc tháp đứng riêng từ tầng bốn.
-function beacon(k: Kit) {
-  k.box(S + 0.24, 0.21, S + 0.24, [0, 0, 0], C.cream);
-  for (let d = 0; d < 4; d++)
-    side(k, d, 0, () => {
-      for (let j = -2; j <= 2; j++) k.box(0.057, 0.62, 0.057, [j * 0.64, 0.4, 0], C.iron);
-      k.box(S + 0.06, 0.065, 0.065, [0, 0.7, 0], C.iron);
-    });
-  k.add(new THREE.CylinderGeometry(0.97, 1.12, 0.42, 8), C.iron, { p: [0, 0.31, 0] });
-  k.add(new THREE.CylinderGeometry(0.88, 0.88, 1.02, 8), '#ffde82', { p: [0, 1, 0], glow: true });
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    k.box(0.095, 1.06, 0.095, [0.89 * Math.sin(a), 1, 0.89 * Math.cos(a)], C.iron);
-  }
-  k.add(new THREE.CylinderGeometry(0.24, 1.22, 0.75, 8), '#cf4841', { p: [0, 1.86, 0] });
-  k.rod([0, 2.2, 0], [0, 2.98, 0], 0.045, C.iron);
-  k.add(new THREE.SphereGeometry(0.13, 8, 6), '#ffbc42', { p: [0, 3, 0] });
-  k.lamp([0, 1.1, 0]);
 }

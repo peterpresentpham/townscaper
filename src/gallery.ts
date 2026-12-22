@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Kit, makeMaterials, bendGroup, bendPoint } from './render/kit';
+import { createCloudNoise } from './environment/cloudNoise';
 import { PIECES, C, house } from './building/pieces';
 
 type View = 'pieces' | 'street';
@@ -38,7 +39,7 @@ controls.maxPolarAngle = 1.5;
 controls.minDistance = 5;
 controls.maxDistance = 60;
 
-const mats = makeMaterials();
+const mats = makeMaterials({ noise: { value: createCloudNoise(renderer) } });
 const sun = new THREE.DirectionalLight();
 sun.position.set(-11, 17, 15);
 sun.castShadow = true;

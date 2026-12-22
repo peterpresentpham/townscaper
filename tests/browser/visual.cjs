@@ -149,7 +149,7 @@ const assert = require('node:assert/strict');
     });
     await p.goto('http://127.0.0.1:3002/?sample=roof#' + fixture);
     await p.waitForFunction(() => window.pho);
-    assert((await p.evaluate(() => pho.features())).includes('Sân trong'));
+    assert((await p.evaluate(() => pho.features())).includes('courtyard'));
     await p.keyboard.press('h');
     await snap('bay-roofs');
     const towers = await p.evaluate(async () => {

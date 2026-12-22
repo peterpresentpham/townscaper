@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Sunlight } from '../render/sunShafts';
 import { coating } from '../render/surfaces';
 import type { Daylight } from './daylight';
 import type { Weather } from './weather';
@@ -31,10 +32,31 @@ type Parts = {
   background: THREE.Color;
 };
 
+/** Share of homes with a light on, by the hour: supper, late evening, deep night, the early risers. */
+const AWAKE = [
+  [0, 0.26],
+  [2, 0.14],
+  [4.5, 0.14],
+  [6, 0.4],
+  [8, 0.45],
+  [16, 0.45],
+  [19.5, 0.74],
+  [22, 0.62],
+  [24, 0.26],
+];
+function awakeAt(hour: number) {
+  const n = Math.max(
+    1,
+    AWAKE.findIndex(([h]) => h >= hour),
+  );
+  const [a, b] = [AWAKE[n - 1], AWAKE[n]];
+  return a[1] + ((hour - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
+}
+
 /** Turns the time of day and the weather into light on the town. */
 export function createLighting({ sun, sky, lamps, mats, fog, background }: Parts, air: Air) {
   const dark = new THREE.Color();
-  return (ultra: boolean, clear: { near: number; far: number }, distance: number) => {
+  return (ultra: boolean, clear: { near: number; far: number }, distance: number, hour: number) => {
     const { night, dusk, strength } = air.day;
     const { overcast, rain, storm, mist, wet, frost, flash } = air.weather;
     const blend = (c: THREE.Color, day: string, low: string, late: string) =>
@@ -59,6 +81,7 @@ export function createLighting({ sun, sky, lamps, mats, fog, background }: Parts
 
     const full = ultra ? 3.4 : 1.7;
     mats.solid.userData.lamplight.value = Math.max(level(0, 1.35, full), gloom);
+    mats.solid.userData.awake.value = awakeAt(hour);
     mats.glow.color.setScalar(Math.max(level(0.24, 1.75, full), 1.5 * gloom));
     for (const lamp of lamps) lamp.intensity = Math.max(level(0, 2, 5), 1.8 * gloom);
 
@@ -72,4 +95,10 @@ export function createLighting({ sun, sky, lamps, mats, fog, background }: Parts
     fog.far = clear.far * Math.pow((1.5 * distance + 30) / clear.far, mist);
     air.fog = fog;
   };
+}
+
+/** What is left of the sun for shafts of light: none at night, in cloud or in mist. */
+export function sunlight({ day, weather }: Air): Sunlight {
+  const power = (1 - day.night) * (1 - weather.overcast) * (1 - weather.mist);
+  return { direction: day.sun, power, dusk: day.dusk };
 }

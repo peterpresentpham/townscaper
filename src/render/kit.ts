@@ -1,5 +1,7 @@
+import { hash } from '../core/grid';
 import { Foliage, type Plant } from '../environment/garden';
-import { Surface, surfaceMaterial } from './surfaces';
+import { GLOW_SPAN } from './surfaceShader';
+import { finishOf, Surface, surfaceMaterial, type Surroundings } from './surfaces';
 // Bộ gom hình: mọi mảnh ghép đẩy hình khối có màu đỉnh vào đây, cuối cùng gộp thành 2 mesh.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -8,7 +10,7 @@ export type Vec3 = [number, number, number];
 export type Tint = (c: THREE.Color, x: number, y: number, z: number) => void;
 export type Materials = Record<'solid' | 'glow' | 'water', THREE.Material>;
 export type Warp = (x: number, z: number) => [number, number];
-export function makeMaterials() {
+export function makeMaterials(around?: Surroundings) {
   const water = new THREE.MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -16,7 +18,7 @@ export function makeMaterials() {
     side: THREE.DoubleSide,
   });
   return {
-    solid: surfaceMaterial(),
+    solid: surfaceMaterial(around),
     glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
     water,
   };
@@ -44,9 +46,16 @@ export function rng(a: number): () => number {
 }
 const V = (a: Vec3) => new THREE.Vector3(...a);
 
+/** What a resting bird sits on. */
+export type PerchPlace = 'onRoof' | 'onTerrace' | 'onLamp' | 'onMooring' | 'onRailing' | 'onWater';
+
 export class Kit {
   readonly r: () => number;
   readonly lamps: THREE.Vector3[] = [];
+  /** Tops of the chimneys that smoke. */
+  readonly chimneys: THREE.Vector3[] = [];
+  /** Tops where a bird can stand, each with the way it looks out. */
+  readonly perches: { spot: THREE.Vector3; facing: number; place: PerchPlace }[] = [];
   private readonly plants: Foliage[] = [];
   private readonly solid: THREE.BufferGeometry[] = [];
   private readonly glow: THREE.BufferGeometry[] = [];
@@ -89,7 +98,7 @@ export class Kit {
       p = [0, 0, 0],
       r = [0, 0, 0],
       s = [1, 1, 1],
-      surface = Surface.Plain,
+      surface: wanted = Surface.Plain,
       jitter = 0.05,
       glow = false,
       water = false,
@@ -98,6 +107,7 @@ export class Kit {
       courses,
     }: AddOptions = {},
   ): void {
+    const surface = finishOf(color, wanted);
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (!g.hasAttribute('uv'))
       g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
@@ -116,7 +126,7 @@ export class Kit {
     );
     g.applyMatrix4(this.m);
     const pattern = new Float32Array(pos.count * 3);
-    if (surface === Surface.Glass || surface === Surface.LitGlass) {
+    if (surface === Surface.Glass || surface === Surface.LitGlass || surface === Surface.Cloth) {
       const uv = g.attributes.uv;
       for (let i = 0; i < pos.count; i++) pattern.set([uv.getX(i), uv.getY(i), surface], i * 3);
     } else if (surface !== Surface.Plain) {
@@ -167,8 +177,12 @@ export class Kit {
     draw(kit);
     return mergeGeometries(kit.solid);
   }
-  stamp(template: THREE.BufferGeometry) {
+  /** `glow`, from 0 to 1, gives the lit panes their own hour and colour. */
+  stamp(template: THREE.BufferGeometry, glow = 0) {
     const g = template.clone().applyMatrix4(this.m);
+    const pattern = g.attributes.pattern;
+    for (let i = 0; i < pattern.count; i++)
+      if (pattern.getZ(i) === Surface.LitGlass) pattern.setZ(i, Surface.LitGlass + GLOW_SPAN * glow);
     this.finishGeometry(g);
     this.solid.push(g);
   }
@@ -224,23 +238,37 @@ export class Kit {
       matrix: new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)),
     });
   }
-  lamp(p: Vec3): void {
+  private spot(p: Vec3) {
     const v = V(p).applyMatrix4(this.m);
     if (this.warp) [v.x, v.z] = this.warp(v.x, v.z);
-    this.lamps.push(v);
+    return v;
+  }
+  lamp(p: Vec3): void {
+    this.lamps.push(this.spot(p));
+  }
+  /** A resting place for birds that looks out along +z. */
+  perch([x, y, z]: Vec3, place: PerchPlace): void {
+    const spot = this.spot([x, y, z]),
+      out = this.spot([x, y, z + 0.2]).sub(spot);
+    this.perches.push({ spot, facing: Math.atan2(out.x, out.z), place });
+  }
+  chimney(p: Vec3): void {
+    this.chimneys.push(this.spot(p));
   }
 
-  plant(type: Plant, p: Vec3, tone = 0) {
-    const plant = new Foliage(type, tone);
+  plant(type: Plant, p: Vec3) {
     const center = V(p).applyMatrix4(this.m);
     const edge = V(p)
       .add(new THREE.Vector3(0.5, 0, 0))
       .applyMatrix4(this.m);
     for (const v of [center, edge]) if (this.warp) [v.x, v.z] = this.warp(v.x, v.z);
     edge.sub(center);
+    const spot = center.toArray().map((v) => Math.round(v * 8));
+    const plant = new Foliage(type, spot);
     plant.position.copy(center);
     plant.rotation.set(0, Math.atan2(-edge.z, edge.x), 0, 'YXZ');
     if (type === 'flowers') plant.scale.x = edge.length() * 2;
+    else plant.scale.setScalar((type === 'tree' ? 1 : 0.88) + 0.16 * hash(...spot, 302));
     this.plants.push(plant);
   }
   build(mats: Materials): THREE.Group {

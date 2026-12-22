@@ -2,7 +2,7 @@
 
 > Vịnh Mây là game xây thị trấn nhỏ trên biển, chơi miễn phí ngay trong trình duyệt, không cần cài đặt hay tài khoản. Người chơi bấm để xây từng tầng nhà; mái, cửa, ban công, cầu và cột chống tự ghép theo những gì xung quanh.
 
-In English: Vịnh Mây ("Cloud Bay") is a free browser game for building a small seaside town. The interface is in Vietnamese.
+In English: Vịnh Mây ("Cloud Bay") is a free browser game for building a small seaside town. The interface is in English or Vietnamese, following the browser, and can be switched in the Options menu.
 
 - Chơi tại: %SITE_URL%/
 - Thể loại: xây dựng, thư giãn, sáng tạo. Một người chơi, không có nhiệm vụ hay điểm số.
@@ -19,11 +19,16 @@ In English: Vịnh Mây ("Cloud Bay") is a free browser game for building a smal
 
 ## Tính năng
 
+- Tiếng Việt và tiếng Anh, tự theo ngôn ngữ trình duyệt, đổi được trong menu Tuỳ chọn.
 - 10 màu tường, hai kiểu lưới: bất quy tắc và cong nhẹ.
 - Ngày đêm tự trôi, mười phút một ngày: bình minh, ban ngày, hoàng hôn, đêm trăng.
 - Thời tiết tự đổi hoặc tự chọn: quang đãng, nhiều mây, mưa, giông, sương mù, tuyết.
-- Camera tự do (F), góc sát biển (B) và chế độ ngắm hải âu (G).
-- Các công trình tự xuất hiện: sân trong, vườn biển, cầu cảng, hải đăng, tháp đồng hồ, nhà trên biển.
+- Mặt nước có sóng, vùng nông trong xanh, bọt quanh bờ, nắng và trăng lấp lánh; sóng lớn hơn khi có giông.
+- Mây khối trôi và đổi màu theo nắng, soi bóng xuống biển. Đêm có trăng, sao, sao băng và đôi khi có dải Ngân Hà.
+- Camera tự do (F), góc sát biển (B) và chế độ ngắm đàn hải âu (G): 16 con thuộc 4 loại, biết lượn, lướt sóng, bơi và đậu trên mái, cột đèn, cọc thuyền.
+- Các công trình tự xuất hiện: sân trong, vườn biển, cầu cảng, hải đăng, tháp đồng hồ, tháp chuông, mái vòm, vườn trên mái, nhà trên biển.
+- 12 loài cây (anh đào, phượng tím, cam, ô liu, cọ, liễu, bách...), 10 loài hoa và cây chậu, mỗi chỗ một khác.
+- Phố có dây phơi, dây leo, cột đèn, bảng hiệu, khói bếp; đêm từng nhà lên đèn rồi tắt dần.
 
 ## Mã nguồn
 

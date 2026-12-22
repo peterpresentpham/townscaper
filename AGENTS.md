@@ -14,7 +14,7 @@ Read `docs/KY-THUAT.md` first: it maps each task to its source files and lists k
 | `src/render/` | Geometry kit, materials, shadows, post-processing, profiler. |
 | `src/environment/` | Sky, sea, plants, harbour. |
 | `src/birds/` | Gulls and birdwatching mode. |
-| `src/ui/` | Interface, camera navigation, sound. |
+| `src/ui/` | Interface, its texts in both languages, camera navigation, sound. |
 | `public/` | Icons, share image and web manifest, copied as they are. |
 | `seo/` | `robots.txt`, `sitemap.xml`, `llms.txt`. The build fills in `%SITE_URL%` from `vite.config.ts`. |
 | `tests/` | `unit/`, `browser/`, `bench/`; `scenes.cjs` holds the shared scenes. |
@@ -26,7 +26,7 @@ Read `docs/KY-THUAT.md` first: it maps each task to its source files and lists k
 - **File length:** aim for at most 200 lines. A longer file is fine only while it keeps one responsibility. `src/main.ts` is already too long: put new features in their own module and only wire them up there.
 - **Types:** define a type next to the code that owns it and export it from there. No `T` prefix.
 - **Constants:** name tuning numbers and thresholds, and add a short comment on what they mean when the name does not say it.
-- **UI text** is in Vietnamese.
+- **UI text** lives in `src/ui/words.ts`, in Vietnamese and in English. Add every text to both, and show it through `words()` or a `data-text` attribute, never as a string in other code.
 - **Formatting and linting:** Prettier owns formatting (120 columns, single quotes, trailing commas), ESLint owns code problems. Do not hand-format or add style rules to ESLint. Fix the cause of a lint error. Use `eslint-disable-next-line` only for a real exception, with the reason after `--`.
 - **TypeScript is installed twice on purpose:** `@typescript/native` (7) provides `tsc`; the package named `typescript` is version 6, because `typescript-eslint` does not support 7 yet. Do not merge them until it does.
 

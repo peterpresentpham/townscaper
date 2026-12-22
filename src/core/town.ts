@@ -35,6 +35,9 @@ function withRoom(rooms: Rooms, f: number, v: number | null): Rooms {
 const standard = makeGrid(false),
   organic = makeGrid(true);
 
+/** Why something could not be built. The interface has a sentence for each. */
+export type Refusal = '' | 'edge' | 'height' | 'bridge';
+
 export class Town {
   cells: Cell[] = Array.from({ length: CELLS }, () => WATER);
   irregular = true;
@@ -82,22 +85,22 @@ export class Town {
     return this.has(this.near(i, dir), f);
   }
 
-  /** Các hàm sửa trả về null nếu đã đổi, hoặc lý do không làm được ('' = im lặng). */
-  build(i: number, f: number, color: number): string | null {
+  /** Editing returns null when it worked, or else the reason why not. '' needs no message. */
+  build(i: number, f: number, color: number): Refusal | null {
     const c = this.cells[i];
-    if (!c) return 'Đã tới mép bản đồ';
+    if (!c) return 'edge';
     if (!Number.isInteger(color) || color < 0 || color >= WALL_COLORS || f < 0 || this.has(i, f)) return '';
-    if (f >= MAX_FLOORS) return `Đã tới độ cao tối đa, ${MAX_FLOORS} tầng`;
-    if (!f && c.t === 'bridge') return 'Dỡ cầu trước khi xây nhà ở đây';
+    if (f >= MAX_FLOORS) return 'height';
+    if (!f && c.t === 'bridge') return 'bridge';
     this.cells[i] = { t: f ? c.t : 'land', rooms: withRoom(c.rooms, f, color) };
     return null;
   }
-  removeRoom(i: number, f: number): string | null {
+  removeRoom(i: number, f: number): Refusal | null {
     if (!this.has(i, f)) return '';
     this.cells[i] = { ...this.cells[i], rooms: withRoom(this.cells[i].rooms, f, null) };
     return null;
   }
-  setBase(i: number, tool: 'road' | 'water' | 'erase'): string | null {
+  setBase(i: number, tool: 'road' | 'water' | 'erase'): Refusal | null {
     const c = this.cells[i];
     if (this.has(i, 0)) return '';
     const t = tool === 'road' ? 'road' : tool === 'water' && c.t === 'road' ? 'bridge' : 'water';

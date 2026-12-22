@@ -66,7 +66,10 @@ try {
         const hit = ray.intersectObject(mesh)[0];
         assert(hit, 'A gap in the wall at ' + i);
         checks++;
-        return { depth: hit.distance - a.distanceTo(b), kind: mesh.geometry.attributes.pattern.getZ(hit.face.a) };
+        return {
+          depth: hit.distance - a.distanceTo(b),
+          kind: Math.floor(mesh.geometry.attributes.pattern.getZ(hit.face.a)),
+        };
       };
       for (const o of face.openings) {
         const hit = sample(o.x + 0.12, o.y + 0.27);

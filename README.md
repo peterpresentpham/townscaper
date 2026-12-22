@@ -2,9 +2,14 @@
 
 A small browser game about building a seaside town. Click to stack houses, lay quays and open canals. Roofs, doors, balconies, bridges and supports arrange themselves around whatever you build. There are no goals and no score: just build and enjoy the view.
 
-**[Play it here](https://townscaper-taupe.vercel.app/)** (the interface is in Vietnamese)
+**[Play it here](https://townscaper-taupe.vercel.app/)** in English or Vietnamese. The game follows the language of your browser.
 
-![A colourful town with red tiled roofs and a lighthouse on the sea, in Vịnh Mây](public/og.jpg)
+![A colourful harbour town with towers and tiled roofs mirrored in the sea, in Vịnh Mây](public/og.jpg)
+
+| | |
+| --- | --- |
+| ![The building tools and colour palette around a town seen from above](docs/images/build.jpg) | ![The town at sunset, with clouds lit from behind](docs/images/sunset.jpg) |
+| ![The town at night with lit windows](docs/images/night.jpg) | ![Birdwatching mode, following a seagull over the harbour](docs/images/birds.jpg) |
 
 ## Inspiration
 
@@ -13,9 +18,12 @@ Vịnh Mây ("Cloud Bay") is inspired by [Townscaper](https://oskarstalberg.com/
 ## Features
 
 - Two grid styles, 10 wall colours, towers, courtyards, bridges and houses on stilts over the water.
+- Living water: clear shallows, foam rolling in, glints of sun and moon, and rougher waves in a storm.
+- Solid drifting clouds catch the light, let sunbeams through and mirror in the sea. Nights bring stars, shooting stars and, now and then, the Milky Way.
 - A full day passes every ten minutes, with moving shadows, sunrise, sunset and moonlight.
 - Changing weather: clear skies, clouds, rain, thunderstorms, fog and snow that settles on the roofs.
 - A free camera, a sea-level view and a mode for watching the seagulls.
+- Available in English and Vietnamese, with a switch in the Options menu.
 - Towns are saved in your browser. Copy the link to share the whole town.
 
 ## Run it locally

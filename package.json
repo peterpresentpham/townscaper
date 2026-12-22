@@ -1,8 +1,31 @@
 {
-  "name": "pho-ngoi",
-  "private": true,
+  "name": "vinh-may",
   "version": "0.1.0",
+  "private": true,
+  "description": "Vịnh Mây: a browser game about building a small seaside town, made with TypeScript and Three.js.",
+  "keywords": [
+    "game",
+    "browser-game",
+    "city-builder",
+    "townscaper",
+    "threejs",
+    "webgl",
+    "typescript",
+    "vite"
+  ],
+  "homepage": "https://townscaper-taupe.vercel.app/",
+  "bugs": {
+    "url": "https://github.com/peterpresentpham/townscaper/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peterpresentpham/townscaper.git"
+  },
+  "author": "peterpresentpham",
   "type": "module",
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc",
@@ -14,7 +37,7 @@
     "bench:serve": "vite preview --outDir artifacts/bench --host 127.0.0.1 --port 4173 --strictPort",
     "bench": "node tests/bench/perf.cjs",
     "bench:compare": "node tests/bench/compare.cjs",
-    "test": "node --experimental-strip-types tests/unit/town.mjs && node --experimental-strip-types tests/unit/supports.mjs && node --experimental-strip-types tests/unit/sky.mjs && node tests/unit/geometry.mjs",
+    "test": "node --experimental-strip-types tests/unit/town.mjs && node --experimental-strip-types tests/unit/supports.mjs && node --experimental-strip-types tests/unit/sky.mjs && node --experimental-strip-types tests/unit/language.mjs && node tests/unit/geometry.mjs",
     "test:browser": "node tests/browser/visual.cjs && node tests/browser/macro.cjs && node tests/browser/plants.cjs && node tests/browser/sky.cjs && node tests/browser/navigation.cjs && node tests/browser/gulls.cjs && node tests/browser/facades.cjs"
   },
   "dependencies": {
