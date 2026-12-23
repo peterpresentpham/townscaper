@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { milkyWayGLSL } from './milkyWay';
+import { milkyWayGLSL, type MilkyWay } from './milkyWay';
 import { aimLens, facing, halfAcross, nightLensGLSL } from './nightLens';
 
 /** Quiet time between shooting stars, and how long one lasts, in seconds. */
@@ -11,9 +11,11 @@ const GALAXY_ODDS = 0.2,
 /**
  * On such a night the Milky Way rises from the sea beside the town as one leaning column, and fades out
  * high up. Degrees: how steeply it rises and how high its bright heart stands. `aside` is the place of its
- * foot, from the middle of the picture (0) to its edge (1).
+ * foot, from the middle of the picture (0) to its edge (1). The test pages use the middle of each range.
  */
 const COLUMN = { steep: 58, heart: 23, aside: 0.78 };
+/** How far each of these may lie below and above that on other nights. */
+const VARIED = { steep: [-10, 10], heart: [-5, 5], aside: [-0.2, 0.06] };
 /** The sky turns round this pole, in radians a second. */
 const POLE = new THREE.Vector3(0.75, 0.5, 0.43).normalize();
 const TURN = 0.0014;
@@ -64,17 +66,23 @@ export const nightGLSL = `
 `;
 
 // eslint-disable-next-line no-restricted-properties -- passing lights in the sky never shape the town
-const chance = () => Math.random();
+export const chance = () => Math.random();
 const pointAt = (round: number, up: number, out: THREE.Vector3) =>
   out.set(Math.cos(up) * Math.cos(round), Math.sin(up), Math.cos(up) * Math.sin(round));
 
-/** With `always` or `never`, every night is the same: test pages ask for one or the other. */
-export function createNightSky(milkyWay: THREE.Texture, plan: 'sometimes' | 'always' | 'never') {
+/** On which nights the Milky Way comes out, and whether it looks different each time. Test pages need it not to. */
+export interface NightPlan {
+  galaxy: 'sometimes' | 'always' | 'never';
+  varied: boolean;
+}
+export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
   const uniforms = {
     nightLens: { value: new THREE.Vector3(0, 1, 1) },
-    milkyWay: { value: milkyWay },
+    milkyWay: { value: milkyWay.texture },
     galaxy: { value: 0 },
     starFrame: { value: new THREE.Matrix3() },
+    /** Moves the stars about in that frame: a turn round its pole, and which sides are swapped. */
+    starShuffle: { value: new THREE.Vector3(0, 1, 1) },
     streakAge: { value: 0 },
     streakFrom: { value: new THREE.Vector3(1, 0, 0) },
     streakTo: { value: new THREE.Vector3(0, 0, 1) },
@@ -96,8 +104,8 @@ export function createNightSky(milkyWay: THREE.Texture, plan: 'sometimes' | 'alw
     follow = 0;
 
   /** The foot stands `aside` of this bearing, to the right if that is more than 0. The column leans inwards. */
-  function raise(bearing: number, steepness: number, aside: number) {
-    const [steep, high] = [steepness, COLUMN.heart].map(THREE.MathUtils.degToRad);
+  function raise(bearing: number, column: typeof COLUMN, aside: number) {
+    const [steep, high] = [column.steep, column.heart].map(THREE.MathUtils.degToRad);
     const side = Math.sign(aside),
       at = bearing + aside,
       foot = pointAt(at, 0, new THREE.Vector3()),
@@ -109,21 +117,30 @@ export function createNightSky(milkyWay: THREE.Texture, plan: 'sometimes' | 'alw
     home.makeBasis(heart, along, new THREE.Vector3().crossVectors(heart, along));
   }
   function nightfall(seconds: number, bearing: number, half: number) {
-    clear = plan === 'always' || (plan === 'sometimes' && (waited >= LONGEST_WAIT || chance() < GALAXY_ODDS));
+    const { galaxy, varied } = plan;
+    clear = galaxy === 'always' || (galaxy === 'sometimes' && (waited >= LONGEST_WAIT || chance() < GALAXY_ODDS));
     waited = clear ? 0 : waited + 1;
-    const varied = clear && plan === 'sometimes';
-    raise(
-      bearing,
-      COLUMN.steep + (varied ? chance() * 10 - 6 : 0),
-      COLUMN.aside * half * (varied && chance() < 0.5 ? -1 : 1),
-    );
+    if (clear) milkyWay.finish();
+    const column = { ...COLUMN },
+      side = () => (varied && chance() < 0.5 ? -1 : 1);
+    if (varied) {
+      for (const key of ['steep', 'heart', 'aside'] as const)
+        column[key] += THREE.MathUtils.lerp(VARIED[key][0], VARIED[key][1], chance());
+      uniforms.starShuffle.value.set(chance() * 2 * Math.PI, side(), side());
+    }
+    raise(bearing, column, column.aside * half * side());
     raisedAt = follow = bearing;
     turn = clear ? COLUMN_TURN : TURN;
     // Other nights show another part of the sky.
-    start = seconds - (clear || plan !== 'sometimes' ? 0 : (chance() * 2 * Math.PI) / TURN);
+    start = seconds - (clear || !varied ? 0 : (chance() * 2 * Math.PI) / TURN);
   }
   return {
     uniforms,
+    /** Another Milky Way at once, as if a new night began. */
+    renew() {
+      milkyWay.renew();
+      dark = false;
+    },
     update(seconds: number, night: number, camera: THREE.PerspectiveCamera) {
       const dt = Math.min(0.1, Math.max(0, seconds - last));
       last = seconds;
@@ -133,7 +150,11 @@ export function createNightSky(milkyWay: THREE.Texture, plan: 'sometimes' | 'alw
         nightfall(seconds, facing(camera), halfAcross(uniforms.nightLens.value, camera));
         // Opened in the middle of the night: show it at once.
         if (night > 0.9) uniforms.galaxy.value = Number(clear);
-      } else if (dark && night <= 0) dark = false;
+      } else if (dark && night <= 0) {
+        dark = false;
+        // By day nobody sees it, so there is time to paint the next one.
+        if (clear) milkyWay.renew();
+      } else if (!dark) milkyWay.work();
       const wanted = clear && dark ? night : 0,
         { galaxy } = uniforms;
       galaxy.value += THREE.MathUtils.clamp(wanted - galaxy.value, -dt * 0.12, dt * 0.12);

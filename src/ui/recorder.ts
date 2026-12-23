@@ -1,7 +1,7 @@
 import { fileName, type Keepsake } from './keepsake';
 import { words } from './language';
 import { createReel } from './reel';
-import { listen } from './sound';
+import { listen } from '../sound/speaker';
 
 /** Longest side of the video in pixels, and how much data it may use for each pixel of each frame. */
 const LONG_SIDE = 1920,

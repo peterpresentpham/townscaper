@@ -4,11 +4,11 @@ import type { Kit } from '../render/kit';
 import { C, balcony } from './pieces';
 import { S } from '../core/grid';
 
-export function planter(k: Kit, x: number, y: number, z: number) {
+export function planter(k: Kit, x: number, y: number, z: number, kind?: number) {
   k.box(0.84, 0.16, 0.22, [x, y, z], '#a74f38');
   k.box(0.89, 0.052, 0.26, [x, y + 0.08, z], '#df8e60');
   k.box(0.81, 0.02, 0.195, [x, y + 0.108, z], '#593f32');
-  k.plant('flowers', [x, y + 0.107, z]);
+  k.plant('flowers', [x, y + 0.107, z], kind);
 }
 function shade(k: Kit, x: number, tone: number) {
   const accent = ['#bb4742', '#237c7e', '#315981'][tone % 3];
@@ -40,11 +40,11 @@ export function upperFace(k: Kit, face: FaceLayout, f: number, tone: number) {
 }
 
 /** A clay pot with something growing in it. */
-export function potted(k: Kit, x: number, y: number, z: number) {
+export function potted(k: Kit, x: number, y: number, z: number, kind?: number) {
   k.add(new THREE.CylinderGeometry(0.25, 0.18, 0.4, 20), '#bc6245', { p: [x, y + 0.2, z] });
   k.add(new THREE.CylinderGeometry(0.28, 0.27, 0.08, 20), '#d07a55', { p: [x, y + 0.38, z] });
   k.add(new THREE.CylinderGeometry(0.235, 0.235, 0.02, 16), '#593f32', { p: [x, y + 0.415, z] });
-  k.plant('pot', [x, y + 0.42, z]);
+  k.plant('pot', [x, y + 0.42, z], kind);
 }
 
 /** Railing round a flat roof. */

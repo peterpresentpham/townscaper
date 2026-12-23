@@ -23,7 +23,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FEATURE_COUNT, buildCell, floorY, type Feature } from './building/cells';
 import { Kit, makeMaterials } from './render/kit';
 import { C } from './building/pieces';
-import { pluck, rainfall, sound, thunder } from './ui/sound';
+import { createSoundscape } from './sound/soundscape';
+import { choose, sound, wake } from './sound/speaker';
+import { pluck } from './sound/touch';
 import { translated, words } from './ui/language';
 import { weatherButton } from './ui/weatherButton';
 import { createDaylight } from './environment/daylight';
@@ -79,7 +81,8 @@ sun.shadow.bias = -0.0004;
 Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 32, bottom: -32, near: 1, far: 100 });
 const shadows = shadowFocus(sun, camera, renderer);
 // Test pages always show the same sky, unless they ask for a new one.
-const skyMood = createSkyMood(!sample || location.search.includes('varied'));
+const varied = !sample || location.search.includes('varied');
+const skyMood = createSkyMood(varied);
 const clouds = createClouds(renderer, skyMood);
 const sea = createSea(renderer, scene, camera, clouds, skyMood);
 const atmosphere = createSky(
@@ -89,7 +92,7 @@ const atmosphere = createSky(
   clouds,
   skyMood,
   // Test pages show the Milky Way only when asked, so their pictures can be compared.
-  !sample ? 'sometimes' : location.search.includes('galaxy') ? 'always' : 'never',
+  { galaxy: !sample ? 'sometimes' : location.search.includes('galaxy') ? 'always' : 'never', varied },
 );
 sea.mirrorNight(atmosphere.uniforms);
 const around = { noise: { value: clouds.noise }, air: atmosphere.uniforms };
@@ -141,7 +144,7 @@ const startMode = !sample ? 'auto' : query.has('night') ? 'night' : query.has('s
 const startHour = !sample && savedHour >= 0 && savedHour < 24 ? savedHour : undefined;
 const daylight = createDaylight(testHour === undefined ? startMode : 'auto', testHour ?? startHour);
 const testWeather = CHOICES.find((c) => c === query.get('weather'));
-const weather = createWeather(sample ? (testWeather ?? 'clear') : 'auto', thunder);
+const weather = createWeather(sample ? (testWeather ?? 'clear') : 'auto', () => soundscape.thunder());
 const air: Air = { day: daylight.now, weather: weather.now, haze: new THREE.Color(), fog };
 /** Fog distances in clear weather. */
 const clearFog = { near: 70, far: 160 };
@@ -181,7 +184,6 @@ function updateSky(dt: number, passed = 0, instant = false): void {
   lampGlow.update(elapsed, Math.max(air.day.night, 0.45 * air.day.dusk));
   renderer.getDrawingBufferSize(buffer);
   precipitation.update(air.weather, elapsed, viewed, distance, camera.aspect, buffer, air.day.night);
-  rainfall(air.weather.rain);
 }
 
 // ---------- Dựng từng ô ----------
@@ -711,10 +713,24 @@ $('clear').onclick = () => {
   toast(words().toast.cleared);
 };
 weatherButton($('weather'), weather);
-$('sound').onclick = () => {
-  sound.on = !sound.on;
-  $('sound').ariaPressed = String(sound.on);
-};
+const soundscape = createSoundscape(() => ({
+  camera,
+  distance: nav.free ? 1 : controls.getDistance(),
+  air,
+  birds: flock.birds,
+  train: railway.heard,
+}));
+for (const [id, what] of [
+  ['sound', 'on'],
+  ['music', 'music'],
+] as const) {
+  $(id).ariaPressed = String(sound[what]);
+  $(id).onclick = () => {
+    choose(what, !sound[what]);
+    $(id).ariaPressed = String(sound[what]);
+    if (sound.on) wake();
+  };
+}
 $('share').onclick = () => {
   save();
   navigator.clipboard.writeText(location.href).then(
@@ -882,7 +898,6 @@ try {
   savedDrag = localStorage.getItem(DRAG_KEY);
 } catch {}
 setDrag(savedDrag === 'move' ? 'move' : 'turn', false);
-$('sound').ariaPressed = 'true';
 const t0 = performance.now();
 sync();
 save();

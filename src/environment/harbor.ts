@@ -5,7 +5,7 @@ import { S, hash } from '../core/grid';
 import type { Town } from '../core/town';
 import { waterline } from './sea';
 
-function dinghy(mats: Materials, index: number) {
+export function dinghy(mats: Materials, index: number) {
   const k = new Kit(60 + index);
   const hull = new THREE.Shape();
   hull.moveTo(-0.33, -0.75);

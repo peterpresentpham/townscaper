@@ -182,14 +182,27 @@ function isLighthouse(town: Town, i: number, tone: number) {
   return open >= 2 && hash(i, 82) < (tone === 1 ? 0.6 : 0.12);
 }
 
+const CROWNS = {
+  terrace: (k: Kit, _color: string, _tone: number) => terrace(k),
+  garden: (k: Kit, _color: string, tone: number) => roofGarden(k, tone),
+  lighthouse: (k: Kit) => beacon(k),
+  belfry,
+  clock: clockTower,
+  dome,
+  spire,
+};
+export type Crown = keyof typeof CROWNS;
+/** What stands on top of a tower that has no neighbours at storey `f`. */
+export function crownOf(town: Town, i: number, f: number, tone: number): Crown {
+  const kind = hash(i, 83);
+  if (f < 3) return kind < 0.68 ? 'terrace' : 'garden';
+  if (isLighthouse(town, i, tone)) return 'lighthouse';
+  if (kind < 0.26) return 'belfry';
+  if (kind < 0.49) return 'clock';
+  if (kind < 0.71) return 'dome';
+  if (kind < 0.92) return 'spire';
+  return 'garden';
+}
 export function crown(k: Kit, town: Town, i: number, f: number, tone: number) {
-  const color = C.walls[tone],
-    kind = hash(i, 83);
-  if (f < 3) return kind < 0.68 ? terrace(k) : roofGarden(k, tone);
-  if (isLighthouse(town, i, tone)) return beacon(k);
-  if (kind < 0.26) return belfry(k, color);
-  if (kind < 0.49) return clockTower(k, color);
-  if (kind < 0.71) return dome(k, color);
-  if (kind < 0.92) return spire(k, color);
-  return roofGarden(k, tone);
+  CROWNS[crownOf(town, i, f, tone)](k, C.walls[tone], tone);
 }

@@ -11,7 +11,7 @@ import { buildPassengers } from './passengers';
 import { passing } from './passing';
 import { createSpray } from './spray';
 import { createTimetable, placeAt, speedAt, stirAt, SPEED } from './timetable';
-import { placeOn } from './track';
+import { placeOn, spotAt } from './track';
 
 const CARS = 3,
   /** From the middle of one carriage to the middle of the next. */
@@ -66,6 +66,20 @@ export function createRailway(scene: THREE.Scene, town: Materials, around: Surro
     /** Hides what the sea does not mirror. */
     show(on: boolean) {
       wires.visible = on && timetable.trip !== null;
+    },
+    /** What there is to hear of the train, or null while the line is empty. */
+    get heard() {
+      const { trip } = timetable;
+      if (trip === null) return null;
+      const place = placeAt(trip),
+        { x, z } = spotAt(place);
+      return {
+        trip,
+        place,
+        speed: speedAt(trip),
+        cars: cars.map((_, n) => ((CARS - 1) / 2 - n) * PITCH),
+        at: new THREE.Vector3(x, 1, z),
+      };
     },
     /** True while a train is on the line. */
     get running() {

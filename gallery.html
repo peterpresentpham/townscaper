@@ -5,86 +5,291 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Vịnh Mây: mảnh ghép</title>
+    <title>Vịnh Mây: xem đồ hoạ và nghe âm thanh</title>
     <style>
+      * {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
+        height: 100dvh;
+        display: grid;
+        grid-template: 'side view' 1fr / 272px 1fr;
         overflow: hidden;
         font:
-          15px/1.4 'Avenir Next',
-          system-ui,
+          14px/1.4 system-ui,
           sans-serif;
-        color: #3a2417;
-      }
-      canvas {
-        display: block;
-      }
-      #ui {
-        position: fixed;
-        left: 50%;
-        bottom: 20px;
-        transform: translateX(-50%);
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 8px;
-        align-items: center;
-        background: #fff4dcee;
-        padding: 10px 14px;
-        border-radius: 8px;
-        width: max-content;
-        max-width: calc(100vw - 48px);
-      }
-      button {
-        font: inherit;
-        color: inherit;
-        border: 1px solid #b98a55;
+        color: #24455a;
         background: #fffaf0;
-        border-radius: 5px;
-        padding: 7px 12px;
-        cursor: pointer;
-      }
-      button[aria-pressed='true'] {
-        background: #9c3522;
-        border-color: #9c3522;
-        color: #fff;
-      }
-      button:focus-visible,
-      input:focus-visible {
-        outline: 2px solid #2f6b5b;
-        outline-offset: 2px;
-      }
-      input {
-        accent-color: #9c3522;
-      }
-      label {
-        display: flex;
-        gap: 8px;
-        align-items: center;
-      }
-      .tag {
-        position: fixed;
-        left: 0;
-        top: 0;
-        pointer-events: none;
-        background: #fff4dce6;
-        border-radius: 4px;
-        padding: 2px 8px;
-        white-space: nowrap;
-        font-size: 14px;
       }
       [hidden] {
         display: none !important;
       }
+      button {
+        font: inherit;
+        color: inherit;
+        border: none;
+        background: transparent;
+        border-radius: 12px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #e7e4da;
+      }
+      button[aria-pressed='true'] {
+        background: #244960;
+        color: #fff;
+      }
+      :is(button, input):focus-visible {
+        outline: 2px solid #d9713f;
+        outline-offset: 2px;
+      }
+      input {
+        accent-color: #244960;
+      }
+      aside {
+        grid-area: side;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px 14px;
+        overflow-y: auto;
+        border-right: 1px solid #e2dccd;
+      }
+      h1 {
+        margin: 0;
+        font-size: 17px;
+      }
+      .tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        padding: 4px;
+        background: #efeadd;
+        border-radius: 16px;
+      }
+      .tabs button {
+        padding: 9px;
+      }
+      #categories,
+      #items {
+        display: grid;
+        gap: 2px;
+      }
+      #categories button {
+        display: grid;
+        padding: 7px 12px;
+        text-align: left;
+        font-weight: 600;
+      }
+      #categories small {
+        font-weight: 400;
+        opacity: 0.75;
+      }
+      main {
+        grid-area: view;
+        position: relative;
+        min-width: 0;
+        overflow: hidden;
+      }
+      #view {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        background: #81bcc3;
+      }
+      canvas {
+        display: block;
+        touch-action: none;
+      }
+      .tag {
+        position: absolute;
+        left: 0;
+        top: 0;
+        padding: 3px 9px;
+        white-space: nowrap;
+        font-size: 13px;
+        background: #fffaf0e0;
+      }
+      #items {
+        position: absolute;
+        right: 14px;
+        top: 14px;
+        max-height: calc(100% - 170px);
+        overflow-y: auto;
+        padding: 6px;
+        background: #fffaf0ed;
+        border-radius: 16px;
+      }
+      #items button {
+        padding: 6px 12px;
+        text-align: left;
+      }
+      #bar {
+        position: absolute;
+        left: 50%;
+        bottom: 16px;
+        transform: translateX(-50%);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 6px 14px;
+        width: max-content;
+        max-width: calc(100% - 28px);
+        padding: 8px 14px;
+        background: #fffaf0ed;
+        border-radius: 20px;
+        box-shadow: 0 4px 14px #14394324;
+      }
+      #bar > div,
+      #bar label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #bar output {
+        min-width: 38px;
+        font-variant-numeric: tabular-nums;
+      }
+      #weather {
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .chip {
+        padding: 8px 12px;
+      }
+      #sounds {
+        display: none;
+        height: 100%;
+        overflow-y: auto;
+        padding: 22px clamp(16px, 3vw, 40px) 48px;
+      }
+      .listening #sounds {
+        display: block;
+      }
+      .listening :is(#view, #items, #bar, #categories) {
+        display: none;
+      }
+      #sounds h2 {
+        margin: 26px 0 2px;
+        font-size: 17px;
+      }
+      #sounds h2:first-child {
+        margin-top: 0;
+      }
+      .lead {
+        margin: 0 0 10px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      #sounds .chip:not([aria-pressed='true']) {
+        background: #efeadd;
+      }
+      #sounds .chip:not([aria-pressed='true']):hover {
+        background: #e0d9c7;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+        gap: 12px;
+      }
+      .card {
+        padding: 12px 14px 14px;
+        border: 1px solid #e2dccd;
+        border-radius: 16px;
+        background: #fff;
+      }
+      .card.on {
+        border-color: #244960;
+      }
+      .card header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 36px;
+      }
+      .card h3 {
+        margin: 0 auto 0 0;
+        font-size: 15px;
+      }
+      .card p {
+        margin: 4px 0 10px;
+      }
+      .knob {
+        display: grid;
+        grid-template-columns: 104px 1fr 72px;
+        align-items: center;
+        gap: 8px;
+        min-height: 32px;
+      }
+      .knob input {
+        width: 100%;
+      }
+      .knob output {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .card .chips + .knob {
+        margin-top: 10px;
+      }
+      @media (max-width: 760px) {
+        body {
+          grid-template: 'side' auto 'view' 1fr / 1fr;
+        }
+        aside {
+          gap: 8px;
+          padding: 10px;
+          border-right: none;
+          border-bottom: 1px solid #e2dccd;
+          overflow: visible;
+          min-width: 0;
+        }
+        h1,
+        #categories small,
+        #items {
+          display: none;
+        }
+        #categories {
+          display: flex;
+          overflow-x: auto;
+        }
+        #categories button {
+          flex: none;
+        }
+      }
     </style>
   </head>
   <body>
-    <div id="tags"></div>
-    <div id="ui">
-      <button id="pieces">Mảnh ghép</button><button id="street">Dãy phố</button><button id="night">Ban đêm</button>
-      <button id="shuffle">Đổi dãy khác</button>
-      <label id="bendbox">Uốn cong <input id="bend" type="range" min="0" max="1" step="0.01" /></label>
-    </div>
+    <aside>
+      <h1>Vịnh Mây: xem và nghe thử</h1>
+      <div class="tabs"><button id="tabLook">Đồ hoạ</button><button id="tabSound">Âm thanh</button></div>
+      <div id="categories"></div>
+    </aside>
+    <main>
+      <div id="view"><div id="tags"></div></div>
+      <div id="items"></div>
+      <div id="bar">
+        <div>
+          <button id="before" class="chip" aria-label="Món trước" title="Món trước (phím ←)">←</button>
+          <button id="all" class="chip" title="Xem tất cả (phím Esc)">Tất cả</button>
+          <button id="next" class="chip" aria-label="Món sau" title="Món sau (phím →)">→</button>
+        </div>
+        <button id="version" class="chip"></button>
+        <button id="galaxy" class="chip">Ngân Hà khác</button>
+        <button id="grid" class="chip">Lưới méo</button>
+        <label id="trainbox">
+          <button id="run" class="chip"></button>
+          Chuyến tàu <input id="trip" type="range" step="0.1" /><output id="seconds"></output>
+        </label>
+        <label>Giờ <input id="hour" type="range" min="0" max="23.9" step="0.1" /><output id="clock"></output></label>
+        <div id="weather"></div>
+      </div>
+      <div id="sounds"></div>
+    </main>
     <script type="module" src="/src/gallery.ts"></script>
   </body>
 </html>

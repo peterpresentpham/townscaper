@@ -14,7 +14,7 @@ export interface Weather {
   flash: number;
   rainbow: number;
 }
-type Sky = Pick<Weather, 'overcast' | 'rain' | 'snow' | 'mist' | 'storm'>;
+export type Sky = Pick<Weather, 'overcast' | 'rain' | 'snow' | 'mist' | 'storm'>;
 interface Kind {
   sky: Partial<Sky>;
   /** Chance of being picked next, and how long it stays, in seconds. */

@@ -30,6 +30,7 @@ In English: Vịnh Mây ("Cloud Bay") is a free browser game for building a smal
 - Đàn hải âu 16 con thuộc 4 loại, biết lượn, lướt sóng, bơi và đậu trên mái, cột đèn, cọc thuyền.
 - Các công trình tự xuất hiện: sân trong, vườn biển, cầu cảng, hải đăng, tháp đồng hồ, tháp chuông, mái vòm, vườn trên mái, nhà trên biển.
 - 12 loài cây (anh đào, phượng tím, cam, ô liu, cọ, liễu, bách...), 10 loài hoa và cây chậu, mỗi chỗ một khác.
+- Âm thanh tạo bằng code: sóng, gió, mưa, sấm, hải âu, tàu chạy qua và nhạc piano nhẹ; tắt riêng nhạc hoặc tắt hết trong menu Tuỳ chọn.
 - Phố có dây phơi, dây leo, cột đèn, bảng hiệu, khói bếp; đêm từng nhà lên đèn rồi tắt dần.
 
 ## Mã nguồn

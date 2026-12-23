@@ -1,6 +1,6 @@
 import { Surface } from '../render/surfaces';
 import * as THREE from 'three';
-import type { Kit, Tint, Vec3 } from '../render/kit';
+import type { Kit, Tint } from '../render/kit';
 
 export const C = {
   walls: ['#e95651', '#ffbc48', '#608dc7', '#ffedc9', '#39b997', '#f38c62', '#b2ce69', '#ac86c1', '#e38aa6', '#55878b'],
@@ -68,53 +68,3 @@ export function balcony(k: Kit, w = 2.34) {
   for (const x of [-w * 0.36, w * 0.36]) k.rod([x, -0.255, 0.028], [x, -0.053, 0.35], 0.03, C.iron);
   for (const s of [-1, 1]) k.box(0.05, 0.05, 0.43, [(s * w) / 2, 0.56, 0.22], C.iron);
 }
-
-// Mái hông ghép theo cạnh chung. Đầu mái tự thu vào khi hết dãy nhà.
-export function roof(k: Kit, w: number, d: number, rise: number, left = false, right = false, chimney = true) {
-  const l = -w / 2 - (left ? 0 : 0.09),
-    r = w / 2 + (right ? 0 : 0.09);
-  const a: Vec3 = [l, 0.1, 0.12],
-    b: Vec3 = [r, 0.1, 0.12],
-    c: Vec3 = [r, 0.1, -d - 0.12],
-    e: Vec3 = [l, 0.1, -d - 0.12];
-  const u: Vec3 = [l + (left ? 0 : w * 0.31), rise, -d / 2],
-    v: Vec3 = [r - (right ? 0 : w * 0.31), rise, -d / 2];
-  const vertices = [a, b, v, a, v, u, c, e, u, c, u, v];
-  if (!left) vertices.push(e, a, u);
-  if (!right) vertices.push(b, c, v);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices.flat(), 3));
-  k.add(g, '#bf5844', { surface: Surface.Tile, jitter: 0.025 });
-  k.box(r - l, 0.14, d + 0.24, [(l + r) / 2, 0.04, -d / 2], C.iron);
-  k.box(w + 0.06, 0.11, d + 0.07, [0, -0.075, -d / 2], C.cream);
-  k.rod(u, v, 0.065, '#67819d');
-  if (chimney) {
-    k.box(0.36, 1.08, 0.4, [w * 0.22, rise - 0.15, -d * 0.61], C.cream);
-    k.box(0.46, 0.14, 0.5, [w * 0.22, rise + 0.4, -d * 0.61], C.iron);
-    k.box(0.25, 0.18, 0.26, [w * 0.22, rise + 0.54, -d * 0.61], '#bd6249');
-  }
-}
-
-export function house(k: Kit, { w, floors }: { w: number; floors: number }) {
-  const color = k.pick(C.walls);
-  for (let f = 0; f < floors; f++)
-    k.at([0, f * 2.4, 0], 0, () => {
-      wall(k, w, 2.4, 3, color);
-      for (const x of [-0.65, 0.65]) k.at([x, f ? 0.55 : 0.18, 0], 0, () => arch(k, !f));
-    });
-  k.at([0, floors * 2.4, 0], 0, () => roof(k, w, 3, 1.3));
-}
-export const PIECES: [string, (k: Kit) => void][] = [
-  ['Cửa vòm', (k) => arch(k, true)],
-  ['Cửa sổ', (k) => arch(k)],
-  ['Ban công', (k) => balcony(k)],
-  ['Mái đá', (k) => k.at([0, 0, 1], 0, () => roof(k, 2.6, 2, 1.2))],
-  ...C.walls.slice(0, 4).map((color): [string, (k: Kit) => void] => [
-    'Nhà ven biển',
-    (k) => {
-      wall(k, 2.5, 2.2, 1.3, color);
-      arch(k, true);
-      k.at([0, 2.2, 0], 0, () => roof(k, 2.5, 1.3, 0.9));
-    },
-  ]),
-];

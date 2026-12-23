@@ -283,7 +283,8 @@ export class Kit {
     this.chimneys.push(this.spot(p));
   }
 
-  plant(type: Plant, p: Vec3) {
+  /** What grows depends on the place, unless `kind` asks for one plant. */
+  plant(type: Plant, p: Vec3, kind?: number) {
     const center = V(p).applyMatrix4(this.m);
     const edge = V(p)
       .add(new THREE.Vector3(0.5, 0, 0))
@@ -291,7 +292,7 @@ export class Kit {
     for (const v of [center, edge]) if (this.warp) [v.x, v.z] = this.warp(v.x, v.z);
     edge.sub(center);
     const spot = center.toArray().map((v) => Math.round(v * 8));
-    const plant = new Foliage(type, spot);
+    const plant = new Foliage(type, spot, kind);
     plant.position.copy(center);
     plant.rotation.set(0, Math.atan2(-edge.z, edge.x), 0, 'YXZ');
     if (type === 'flowers') plant.scale.x = edge.length() * 2;
@@ -309,26 +310,5 @@ export class Kit {
     }
     for (const plant of this.plants) group.add(plant);
     return group;
-  }
-}
-
-// Uốn trục x thành cung tròn: thử khả năng bẻ mảnh ghép theo lưới méo.
-export function bendPoint(x: number, z: number, k: number): [number, number] {
-  if (k < 1e-4) return [x, z];
-  const R = 1 / k,
-    a = x * k;
-  return [(R + z) * Math.sin(a), (R + z) * Math.cos(a) - R];
-}
-export function bendGroup(group: THREE.Group, k: number): void {
-  for (const mesh of group.children) {
-    if (!(mesh instanceof THREE.Mesh)) continue;
-    const src = (mesh.userData.flat ??= mesh.geometry.attributes.position.array.slice()) as Float32Array,
-      at = mesh.geometry.attributes.position;
-    for (let i = 0; i < src.length; i += 3) {
-      const [x, z] = bendPoint(src[i], src[i + 2], k);
-      at.setXYZ(i / 3, x, src[i + 1], z);
-    }
-    at.needsUpdate = true;
-    mesh.geometry.computeBoundingSphere();
   }
 }

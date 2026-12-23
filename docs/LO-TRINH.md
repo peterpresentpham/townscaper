@@ -1,6 +1,6 @@
 # Vịnh Mây · Lộ trình
 
-**Đã xong:** mốc đo và đợt tăng tốc đầu của giai đoạn 6, đàn hải âu (16 con, 4 loại, bay lượn và hạ cánh mới), bộ đo hiệu năng, mặt tiền có hốc cửa và hai mức chi tiết, dáng nhà cân đối (lưới gần vuông, góc vát, mái chìa), ngày đêm tự chạy và thời tiết, bản đồ 24 × 24, mây khối và trời đêm mới (4.2), bảng vật liệu, tường và mái ngói mới (3.1, 3.2), nhiều kiểu cửa sổ và nóc tháp, đồ trang trí phố, đèn đêm theo giờ, nhiều loài cây và hoa.
+**Đã xong:** âm thanh (nhạc nền, sóng, gió, mưa, sấm, hải âu, tàu), mốc đo và đợt tăng tốc đầu của giai đoạn 6, đàn hải âu (16 con, 4 loại, bay lượn và hạ cánh mới), bộ đo hiệu năng, mặt tiền có hốc cửa và hai mức chi tiết, dáng nhà cân đối (lưới gần vuông, góc vát, mái chìa), ngày đêm tự chạy và thời tiết, bản đồ 24 × 24, mây khối và trời đêm mới (4.2), bảng vật liệu, tường và mái ngói mới (3.1, 3.2), nhiều kiểu cửa sổ và nóc tháp, đồ trang trí phố, đèn đêm theo giờ, nhiều loài cây và hoa.
 
 **Tiếp theo:** giai đoạn 7 (đoàn tàu trên biển), rồi 6.7, 3.3, 4.1, 4.3, 4.6 và 4.7. Con số trong các mục dưới là đề xuất để thử, trừ chỗ ghi là đã đo. Các file ghi "mới" chưa tồn tại.
 
@@ -147,7 +147,7 @@ Lấy không khí của cảnh đoàn tàu chạy trên nước trong *Spirited 
 | 7.3 | **Đoàn tàu.** Đã xong ba toa kiểu cũ, mui hai tầng, nội thất, đèn và bóng hành khách. Còn toa lắc nhẹ khi chạy | `carriage.ts`, `railway.ts` |
 | 7.4 | **Nước.** Đã xong sóng chữ V, cánh nước ở mũi, giọt và bụi nước, vệt bọt sau đuôi. Còn vòng sóng lặng dần quanh ga | `waterShader.ts`, `passing.ts`, `splash.ts` |
 | 7.5 | **Ánh sáng.** Cửa sổ sáng dần theo giờ, vệt vàng kéo dài và lay động trên nước. Đèn pha xuyên sương, mưa. Nắng thấp loé trên thân tàu. Đèn ga bật trước khi tàu tới | `train.ts`, `waterShader.ts`, `station.ts` |
-| 7.6 | **Âm thanh và lời báo.** Tiếng còi xa, tiếng bánh qua mối nối, to nhỏ theo khoảng cách. Dòng báo "Tàu sắp tới", bấm để xem. Vài hợp âm piano tự soạn khi tàu vào ga | `src/ui/sound.ts`, `words.ts` |
+| 7.6 | **Âm thanh và lời báo.** Đã xong tiếng còi xa, chuông, tiếng bánh qua mối nối, to nhỏ theo khoảng cách. Còn dòng báo "Tàu sắp tới", bấm để xem. Vài hợp âm piano tự soạn khi tàu vào ga | `src/sound/train.ts`, `words.ts` |
 | 7.7 | **Sự sống.** Hải âu đậu trên cột điện, bay lên khi tàu tới. Thỉnh thoảng có một hành khách đứng chờ với chiếc ô, tàu đi thì ga vắng | [flock.ts](../src/birds/flock.ts), `station.ts` |
 | 7.8 | **Đi tàu.** Bấm vào tàu để ngồi bên cửa sổ, ngắm biển và phố trôi qua. Bấm Esc để xuống | `src/railway/ride.ts` |
 

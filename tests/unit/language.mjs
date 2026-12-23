@@ -21,7 +21,7 @@ for (const words of others) {
 
 const accented = /['"`][^'"`]*[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ][^'"`]*['"`]/iu;
 // The gallery is a workbench for developers, not part of the game.
-const skipped = /words\.ts$|gallery\.ts$|pieces\.ts$/;
+const skipped = /words\.ts$|gallery\.ts$|pieces\.ts$|[\\/]gallery[\\/]/;
 for (const file of globSync('src/**/*.ts'))
   if (!skipped.test(file))
     readFileSync(file, 'utf8')

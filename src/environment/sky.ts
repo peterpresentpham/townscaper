@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { Clouds } from './clouds';
 import type { Air } from './lighting';
-import { drawMilkyWay } from './milkyWay';
-import { createNightSky, nightGLSL } from './nightSky';
+import { createMilkyWay } from './milkyWay';
+import { chance, createNightSky, nightGLSL, type NightPlan } from './nightSky';
 import { airGLSL, cloudColourGLSL, cloudsGLSL, horizonGLSL } from './skyColour';
 import type { SkyMood } from './skyMood';
 import { createStars } from './stars';
@@ -13,9 +13,9 @@ export function createSky(
   camera: THREE.PerspectiveCamera,
   clouds: Clouds,
   mood: SkyMood,
-  milkyWay: Parameters<typeof createNightSky>[1],
+  plan: NightPlan,
 ) {
-  const nightSky = createNightSky(drawMilkyWay(renderer, clouds.noise), milkyWay);
+  const nightSky = createNightSky(createMilkyWay(renderer, clouds.noise, plan.varied ? chance : undefined), plan);
   const uniforms = {
     ...clouds.uniforms,
     ...clouds.rays,
@@ -191,6 +191,7 @@ export function createSky(
     get galaxy() {
       return nightSky.uniforms.galaxy.value;
     },
+    renewGalaxy: nightSky.renew,
     /** The mirror of the sea draws the town alone. */
     show(on: boolean) {
       mesh.visible = on;

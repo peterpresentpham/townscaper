@@ -75,12 +75,13 @@ function shape(type: Plant, kind: number, near: boolean) {
 
 export class Foliage extends THREE.Mesh {
   private readonly kind: number;
-  /** `spot` tells plants apart. The same spot always grows the same plant. */
+  /** `spot` tells plants apart. The same spot always grows the same plant, unless `wanted` asks for one kind. */
   constructor(
     private readonly plant: Plant,
     spot: number[],
+    wanted?: number,
   ) {
-    const kind = Math.floor(hash(...spot, 301) * PLANTS[plant].kinds);
+    const kind = wanted ?? Math.floor(hash(...spot, 301) * PLANTS[plant].kinds);
     super(shape(plant, kind, false), material);
     this.kind = kind;
     this.castShadow = true;

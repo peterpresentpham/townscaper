@@ -1,6 +1,6 @@
 import { fileName, type Keepsake } from './keepsake';
 import { words } from './language';
-import { shutter } from './sound';
+import { shutter } from '../sound/touch';
 
 /** Quality of the saved JPEG: no blemish to be seen, at a fraction of the size of a PNG. */
 const QUALITY = 0.95;
