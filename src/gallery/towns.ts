@@ -100,6 +100,40 @@ export function places({ irregular }: Wish): Board {
   };
 }
 
+/** Houses in the air, in all the ways they can be held up. */
+export function stilts({ irregular }: Wish): Board {
+  const town = emptyTown(irregular);
+  /** Rooms on one floor, `wide` by `deep` cells. */
+  const lift = (x: number, z: number, wide: number, deep: number, f: number, tone: number) => {
+    for (let u = 0; u < wide; u++) for (let v = 0; v < deep; v++) town.build(cellAt(x + u, z + v), f, tone);
+  };
+  lift(-9, -4, 1, 1, 1, 3);
+  lift(-5, -4, 3, 2, 2, 1);
+  tower(town, cellAt(1, -4), 5, 0);
+  town.build(cellAt(2, -4), 3, 0);
+  town.build(cellAt(1, -3), 1, 0);
+  for (const x of [5, 9]) tower(town, cellAt(x, -4), 4, 5);
+  lift(6, -4, 3, 1, 2, 5);
+  lift(-9, 3, 2, 1, 6, 4);
+  town.build(cellAt(-9, 4), 6, 4);
+  for (const x of [-4, -2]) tower(town, cellAt(x, 3), 2, 2);
+  town.setBase(cellAt(-3, 3), 'road');
+  town.build(cellAt(-3, 3), 1, 2);
+  lift(1, 3, 7, 1, 1, 8);
+  return {
+    town,
+    spots: [
+      spotOf(town, cellAt(-9, -4), 'Một phòng', 7, 1.6),
+      spotOf(town, cellAt(-4, -4), 'Sàn rộng', 13, 2.6),
+      spotOf(town, cellAt(1, -4), 'Vươn ra từ tháp', 14, 5),
+      spotOf(town, cellAt(7, -4), 'Cầu nhà giữa hai tháp', 15, 4),
+      spotOf(town, cellAt(-9, 3), 'Cột rất cao', 19, 7),
+      spotOf(town, cellAt(-3, 3), 'Cổng qua phố', 9, 2.4),
+      spotOf(town, cellAt(4, 3), 'Nhịp dài', 20, 2),
+    ],
+  };
+}
+
 export function quarter({ irregular }: Wish): Board {
   const town = new Town();
   town.irregular = irregular;

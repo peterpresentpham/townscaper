@@ -89,6 +89,19 @@ Thu khung hình xuống 160 × 90 thì mỗi khung vẫn mất 9,6 ms (có bật
   | Đổi lưới, bản đồ đầy nhà | 1.079 ms | 696 ms |
 
   Một lần xây đã gọn trong một khung hình (16,7 ms), nên chưa cần Web Worker. Chỉ còn đổi lưới và mở bản đồ rất đông là khựng; muốn hết hẳn mới phải làm Worker, đổi lại code phức tạp hơn nhiều.
+- [x] **6.8 Hết giật trên màn 120 Hz.** Trên màn hình thật (M1 Pro, 120 Hz), mỗi khung mất khoảng 13–16 ms nên khung lúc tới sau 8 ms, lúc sau 16 ms. Đo lúc xoay camera, cửa sổ 1200 × 818:
+
+  | | Trước | Sau |
+  | --- | ---: | ---: |
+  | Số lần đổi nhịp, phố khởi đầu | 81% | 0% |
+  | Số lần đổi nhịp, phố đông | 57% | 0% |
+  | Hình mỗi giây, phố khởi đầu | 77, không đều | 60, đều |
+  | Cú bấm đầu tiên chặn luồng chính | 288 ms | không còn |
+  | Tàu tới lần đầu | 67 ms | 17 ms |
+
+  - Nhịp vẽ đều (`pace.ts`), âm thanh tính ở luồng riêng (`workshop.ts`), shader dựng sẵn lúc mở trang (`draw.warm`), không dò viền và bóng khe ở vùng toàn nước hay toàn trời (`calm.ts`, bớt 1–2 ms).
+  - Đã thử, không giữ: tắt khử răng cưa của canvas (bớt 0,5–1 ms, lệch 1/255 ở 7–15 điểm ảnh, chờ chủ dự án quyết), bỏ tra nhiễu bọt ở biển xa (không nhanh hơn rõ).
+  - Còn khựng khoảng 0,1 giây khi tự tay chọn đêm trong bảng chọn, vì cả bầu mây phải vẽ lại một lúc. Ngày đêm tự trôi thì không bị.
 - [ ] **6.7 Dùng tốc độ dư.** So MSAA 2 mẫu hiện tại với 4 mẫu, và với tích luỹ nhiều khung khi đứng yên, để viền mịn hơn. Bỏ cách nào để lại bóng ma sau cánh chim. Tiếp theo là 3.3, 4.6 và 4.7.
 
 **Nghiệm thu mỗi bước, trước khi sang bước sau:**

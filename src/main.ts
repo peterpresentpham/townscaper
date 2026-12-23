@@ -16,7 +16,8 @@ import { createRecorder } from './ui/recorder';
 import { createSnapshot } from './ui/snapshot';
 import { setupUI } from './ui/ui';
 import { createSea, waterline } from './environment/sea';
-import { createFinish } from './render/finish';
+import { CANVAS, createFinish } from './render/finish';
+import { createFence, createPace } from './render/pace';
 import { createRest } from './render/rest';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -55,7 +56,7 @@ let tool: Tool = 'house',
   color = 0;
 
 // ---------- Cảnh ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true }),
+const renderer = new THREE.WebGLRenderer(CANVAS),
   canvas = renderer.domElement;
 
 renderer.shadowMap.enabled = true;
@@ -304,7 +305,7 @@ function sync(announce = false): void {
     walls,
     views.flatMap((v) => v.proxies.filter((p) => p.f < 0).map((p) => p.mesh)),
   );
-  rebuildPiers(town);
+  const feet = rebuildPiers(town);
   shown = town.cells.map((_, i) => keyOf(i));
   const found = new Set(views.flatMap((v) => v.features));
   if (announce)
@@ -313,7 +314,7 @@ function sync(announce = false): void {
         toast(words().created(words().features[f], found.size, FEATURE_COUNT));
         [0, 2, 4].forEach((s, n) => setTimeout(() => pluck(s + 3), 120 + n * 110));
       }
-  sea.updateCoast(town);
+  sea.updateCoast(town, feet);
   const boats = harbor.layout(town);
   sea.moorings(boats);
   smoke.layout(views.flatMap((v) => v.chimneys));
@@ -363,13 +364,14 @@ function follow(i: number, f: number): void {
     lift = Math.max(0, Math.min(lift + floorY(f + 1) - floorY(f), y - controls.target.y));
 }
 const lightFocus = new THREE.Vector3(Infinity, 0, 0);
+const NOWHERE = new THREE.Vector3(0, -1000, 0);
 function placeLights(): void {
   // 8 đèn thật dành cho chỗ người chơi đang nhìn
   const t = lightFocus.copy(nav.free ? camera.position : controls.target),
     all = views.flatMap((v) => v.lamps).sort((a, b) => a.distanceToSquared(t) - b.distanceToSquared(t));
   lights.forEach((l, i) => {
-    l.visible = i < all.length;
-    if (all[i]) l.position.copy(all[i]);
+    // Lamps to spare wait out of reach. Switching them off would have every shader built anew.
+    l.position.copy(all[i] ?? NOWHERE);
   });
 }
 function save(): void {
@@ -414,12 +416,13 @@ function toast(text: string): void {
 const seaPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -waterline);
 const ray = new THREE.Raycaster(),
   ptr = new THREE.Vector2();
+// The shader depends on what a shape holds, so start with one like those to come.
 const cursor = new THREE.LineSegments(
-  new THREE.BufferGeometry(),
+  new THREE.EdgesGeometry(new THREE.BoxGeometry()),
   new THREE.LineBasicMaterial({ depthTest: true, depthWrite: false, transparent: true, opacity: 0.78 }),
 );
 const fill = new THREE.Mesh(
-  new THREE.BufferGeometry(),
+  new THREE.BoxGeometry(),
   new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.28, depthWrite: false }),
 );
 cursor.renderOrder = 3;
@@ -903,10 +906,13 @@ sync();
 save();
 updateSky(0, 0, true);
 const bootMs = performance.now() - t0;
+void draw.warm(scene, [new THREE.Mesh(dustGeo, dustMat)]);
 
 let prev = performance.now(),
   shownSecond = -1;
 const rest = createRest(camera);
+const pace = createPace(),
+  fence = createFence(renderer.getContext() as WebGL2RenderingContext);
 const keepsake = createKeepsake(),
   snapshot = createSnapshot(canvas, keepsake, toast),
   recorder = createRecorder(canvas, keepsake, toast);
@@ -917,6 +923,7 @@ renderer.setAnimationLoop((now) => {
     prev = now;
     return;
   }
+  if (!profiling && !pace.due(now, fence.done)) return;
   profiler?.begin(now);
   // The first frame can carry a time from before the game finished loading.
   const dt = step || THREE.MathUtils.clamp((now - prev) / 1000, 0, 0.05);
@@ -1018,6 +1025,7 @@ renderer.setAnimationLoop((now) => {
   cursor.visible = fill.visible = visible;
   boundary.line.visible = edge;
   draw(scene, ultra, air.day.night, fog, air.weather.mist, sunlight(air), profiler?.mark);
+  fence.set();
   snapshot.take();
   recorder.frame();
   profiler?.end(shadow);

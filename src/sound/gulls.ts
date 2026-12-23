@@ -1,4 +1,5 @@
-import { between, chance, filter, gain, pan, type Stage } from './stage';
+import { between, chance, filter, gain, pan, toBuffer, type Samples, type Stage } from './stage';
+import { order } from './workshop';
 
 /**
  * One cry, measured from recordings of herring gulls: its pitch along the way, how strong each overtone is, and
@@ -87,11 +88,10 @@ function pitchAt(points: Cry['pitch'], u: number) {
     v = (u - a[0]) / (b[0] - a[0]);
   return a[1] + (b[1] - a[1]) * v * v * (3 - 2 * v);
 }
-function sing(ctx: BaseAudioContext, { long, pitch, tones, broken = 0 }: Cry) {
-  const { sampleRate } = ctx,
+export function sing(sampleRate: number, name: CryName): Samples {
+  const { long, pitch, tones, broken = 0 }: Cry = CRIES[name],
     length = Math.round(long * sampleRate),
-    buffer = ctx.createBuffer(1, length, sampleRate),
-    data = buffer.getChannelData(0),
+    data = new Float32Array(length),
     levels = tones.map((db) => 10 ** (db / 20));
   let turn = 0,
     drift = 0,
@@ -120,17 +120,17 @@ function sing(ctx: BaseAudioContext, { long, pitch, tones, broken = 0 }: Cry) {
     v = v * (1 + 0.1 * wander - 0.25 * rough * chance()) + air * (0.05 + 0.75 * rough);
     data[i] = 0.42 * v * Math.min(1, i / (0.009 * sampleRate), (length - i) / (0.028 * sampleRate));
   }
-  return buffer;
+  return [data];
 }
 /** Every cry is sung a few times and kept, as singing takes a moment. */
 const TAKES = 3;
-const sung = new WeakMap<BaseAudioContext, Map<string, AudioBuffer>>();
+const sung = new WeakMap<BaseAudioContext, Map<string, Promise<AudioBuffer>>>();
 function take(ctx: BaseAudioContext, name: CryName) {
   let all = sung.get(ctx);
   if (!all) sung.set(ctx, (all = new Map()));
   const key = name + Math.floor(chance() * TAKES);
   let buffer = all.get(key);
-  if (!buffer) all.set(key, (buffer = sing(ctx, CRIES[name])));
+  if (!buffer) all.set(key, (buffer = order('sing', ctx.sampleRate, name).then((made) => toBuffer(ctx, made))));
   return buffer;
 }
 
@@ -151,11 +151,15 @@ export function cry(stage: Stage, out: AudioNode, t: number, side: number, loud:
   let when = t;
   function say(name: CryName, strength: number, pitch = 1) {
     const source = ctx.createBufferSource();
-    source.buffer = take(ctx, name);
-    source.playbackRate.value = voice * pitch * between(0.985, 1.015);
+    const start = when,
+      speed = voice * pitch * between(0.985, 1.015);
+    source.playbackRate.value = speed;
     source.connect(gain(ctx, loud * strength, to));
-    source.start(when);
-    when += source.buffer.duration / source.playbackRate.value;
+    void take(ctx, name).then((buffer) => {
+      source.buffer = buffer;
+      source.start(Math.max(start, ctx.currentTime));
+    });
+    when += CRIES[name].long / speed;
   }
   if (call === 'kyow') {
     const times = 1 + Math.floor(chance() * 2.6);

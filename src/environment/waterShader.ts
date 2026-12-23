@@ -1,4 +1,4 @@
-import { FAR_FROM_SHORE } from './coast';
+import { FAR_FROM_POST, FAR_FROM_SHORE } from './coast';
 import { milkyWayGLSL } from './milkyWay';
 import { nightLensGLSL } from './nightLens';
 import { skyInGLSL } from './skyColour';
@@ -77,7 +77,8 @@ export const waterFragment = `
     float cloudy=.6*texture(noise,vec3(drift/900.,.31)).a+.4*texture(noise,vec3(drift/260.,.77)).r;
     float shaded=smoothstep(.46,.62,cloudy)*smoothstep(26.,80.,length(p))*(1.-overcast);
     sun*=1.-.72*shaded*(1.-night);
-    float offshore=texture2D(coast,p/coastExtent+.5).r*${FAR_FROM_SHORE.toFixed(1)};
+    vec2 near=texture2D(coast,p/coastExtent+.5).rg;
+    float offshore=near.r*${FAR_FROM_SHORE.toFixed(1)};
     float shelf=pow(1.-smoothstep(0.,11.,offshore),1.4);
 
     // Gusts leave darker, rougher patches wandering over the bay. Water by the quays stays calmer.
@@ -163,6 +164,12 @@ export const waterFragment = `
     float lace=1.-smoothstep(.30,.56,.55*lumps+.45*crumbs);
     float lap=.16*sin(tide*1.1+gust*60.+p.x*.5)+.14*wave.z;
     float edge=(1.-smoothstep(.30,1.05,offshore+lap+.9*(lumps-.5)))*(.22+.78*lace);
+    // The same round every post, and a ring that spreads from it now and then.
+    if(near.g<1.){
+      float post=near.g*${FAR_FROM_POST.toFixed(1)}, wide=fract(tide*.22+gust*3.);
+      edge=max(edge,(1.-smoothstep(.36,.86,post+.7*lap+.55*(lumps-.5)))*(.45+.55*lace));
+      edge=max(edge,.34*(1.-wide)*(1.-smoothstep(.03,.10,abs(post-.45-1.2*wide+.12*(lumps-.5))))*smoothstep(2.,1.6,post));
+    }
     float roll=smoothstep(.72,.98,sin((offshore+1.1*(lumps-.5)+.25*wave.z)*2.3+tide*.8))
       *smoothstep(.5,1.3,offshore)*(1.-smoothstep(2.6,6.2,offshore));
     float caps=smoothstep(1.15,2.3,wave.z+1.2*(lumps-.5))*smoothstep(.10,.20,force);

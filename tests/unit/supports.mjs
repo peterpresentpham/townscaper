@@ -36,6 +36,14 @@ assert.equal(planSupports(over).length, 0);
 const span = platform(2, 1);
 for (const x of [1, 4]) for (const f of [0, 1, 2]) span.build(cellAt(x, 2), f, 0);
 assert.equal(planSupports(span).length, 0);
+// Neighbouring posts are tied together on the floors in between, unless a house is in the way.
+const tied = (town) => planSupports(town).flatMap((p) => p.ties);
+const high = platform(1, 1, 5);
+assert.equal(tied(high).length, 4);
+assert(tied(high).every((t) => t.floors.join() === '1,2,3,4'));
+high.build(cellAt(3, 2), 0, 1);
+high.build(cellAt(3, 2), 1, 1);
+assert(tied(high).some((t) => t.floors.join() === '3,4') && tied(high).some((t) => t.floors.length === 4));
 // A crowded town on both grids: shared corners keep the posts far below four a room.
 const busy = new Town();
 for (let x = -6; x < 6; x++)

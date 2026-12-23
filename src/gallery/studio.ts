@@ -20,8 +20,9 @@ import { createWeather, type WeatherKind } from '../environment/weather';
 import { createRailway } from '../railway/railway';
 import { placeAt } from '../railway/timetable';
 import { spotAt } from '../railway/track';
-import { createFinish } from '../render/finish';
+import { CANVAS, createFinish } from '../render/finish';
 import { Kit, makeMaterials, rng } from '../render/kit';
+import { createFence, createPace } from '../render/pace';
 import { shadowFocus } from '../render/shadowFocus';
 import type { Board, Category, Spot } from './boards';
 
@@ -42,7 +43,7 @@ interface View {
 
 /** The world of the game with only one board of things in it. Same sky, sea, light and paint as the game itself. */
 export function createStudio(holder: HTMLElement) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true }),
+  const renderer = new THREE.WebGLRenderer(CANVAS),
     canvas = renderer.domElement;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
@@ -155,8 +156,7 @@ export function createStudio(holder: HTMLElement) {
     }
     for (const prop of props) views.push({ group: prop as THREE.Group, lamps: [], chimneys: [] });
     for (const { group } of views) scene.add(group);
-    piers(town);
-    sea.updateCoast(town);
+    sea.updateCoast(town, piers(town));
     sea.moorings(boats);
     smoke.layout(views.flatMap((v) => v.chimneys));
     glow.layout(lampSpots());
@@ -219,8 +219,11 @@ export function createStudio(holder: HTMLElement) {
 
   /** Called after every picture, to move the labels. */
   let after = () => {};
+  const pace = createPace(),
+    fence = createFence(renderer.getContext() as WebGL2RenderingContext);
   let last = performance.now();
   renderer.setAnimationLoop((now) => {
+    if (!pace.due(now, fence.done)) return;
     // The first picture can carry a time from before the page was ready.
     const dt = THREE.MathUtils.clamp((now - last) / 1000, 0, 0.05);
     last = now;
@@ -261,6 +264,7 @@ export function createStudio(holder: HTMLElement) {
     sea.draw(time * 1000, air, sky.galaxy, true);
     for (const e of extras) e.show(true);
     draw(scene, true, air.day.night, fog, air.weather.mist, sunlight(air));
+    fence.set();
     after();
   });
 

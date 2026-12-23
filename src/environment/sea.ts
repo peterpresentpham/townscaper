@@ -5,6 +5,7 @@ import type { SkyMood } from './skyMood';
 import { waterFragment, waterVertex } from './waterShader';
 import { createWaves } from './waves';
 import type { Air } from './lighting';
+import type { Pt } from '../core/grid';
 import type { Town } from '../core/town';
 import { passing } from '../railway/passing';
 
@@ -64,8 +65,9 @@ export function createSea(
     dir = new THREE.Vector3();
   let dirty = true,
     lastDark = -1;
-  function updateCoast(town: Town) {
-    coast.update(town);
+  /** `feet` are the posts that stand in the water. */
+  function updateCoast(town: Town, feet: Pt[]) {
+    coast.update(town, feet);
     dirty = true;
   }
   function draw(now: number, { day, weather, haze, fog }: Air, galaxy: number, moving: boolean) {

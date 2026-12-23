@@ -1,11 +1,12 @@
 import type { FacadeDetail } from './facadeDetail';
 import { piercedWall, insert, skirting } from './openings';
 import { floorLayout, isStreet } from './facadeLayout';
+import { underside } from './underside';
 import { cutCorners } from './walls';
 import { upperFace } from './facades';
 import { crown } from './towers';
 import { laundry, quayside, shopSign, vine } from './life';
-import { deck, casement, districtRoof } from './architecture';
+import { casement, districtRoof } from './architecture';
 import { Surface } from '../render/surfaces';
 // Luật tự ghép: nhìn 4 ô bên cạnh rồi quyết định dựng mảnh nào.
 import * as THREE from 'three';
@@ -164,7 +165,7 @@ export function buildCell(
       k.add(new THREE.PlaneGeometry(S, S), C.walls[tone], { p: [0, y + height, 0], r: [-Q, 0, 0] });
     }
     if (f && !town.has(i, f - 1)) {
-      deck(k, town, i, f, y);
+      underside(k, town, i, f, y, C.walls[tone]);
       found.push(isWet(cell) ? 'stilts' : 'overpass');
     }
     if (depth)

@@ -196,15 +196,3 @@ export function casement(k: Kit, lit: boolean, shutters: boolean) {
         k.box(0.155, 0.086, 0.035, [sign * 0.41, 0.15 + n * 0.115, 0.1], '#468779', { r: [-0.24, 0, 0] });
     }
 }
-
-// Narrow beams follow the open rim, with no hanging arch ends between posts.
-export function deck(k: Kit, town: Town, i: number, f: number, y: number) {
-  k.box(S, 0.16, S, [0, y - 0.08, 0], C.cream);
-  for (let d = 0; d < 4; d++)
-    if (!town.hasAt(i, d, f)) {
-      k.at([0, y, 0], d * Q, () => {
-        k.box(S, 0.14, 0.16, [0, -0.205, H - 0.04], '#34465a');
-        k.box(S, 0.045, 0.19, [0, -0.285, H - 0.04], '#596579');
-      });
-    }
-}

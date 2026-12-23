@@ -1,7 +1,19 @@
 import type { Pt } from './grid';
 import type { Town } from './town';
 
-export type Post = { point: Pt; floor: number; base: number; arms: Pt[] };
+export interface Post {
+  point: Pt;
+  floor: number;
+  base: number;
+  /** The next corners along the rim. */
+  arms: Pt[];
+  /** All cells that meet here. */
+  owners: number[];
+  /** Posts close by along a straight rim, with the floors at which nothing stands between the two. */
+  ties: { to: Post; floors: number[] }[];
+}
+/** Most cells between two posts that are tied together. */
+const TIE = 3;
 type Joint = {
   point: Pt;
   owners: number[];
@@ -44,7 +56,8 @@ export function planSupports(town: Town): Post[] {
       }
     });
   });
-  const posts: Post[] = [];
+  const posts: Post[] = [],
+    postAt = new Map<Joint, Post>();
   for (const [floor, layer] of layers) {
     const queue: Joint[] = [];
     const anchor = (node: Joint) => {
@@ -56,7 +69,10 @@ export function planSupports(town: Town): Post[] {
       let base = floor - 1;
       while (base > 0 && !node.owners.some((i) => town.has(i, base - 1))) base--;
       if (!base && node.owners.every((i) => town.cells[i].t === 'water')) base = -1;
-      posts.push({ floor, base, point: node.point, arms: Array.from(node.edges, (e) => e.point) });
+      const { point, owners } = node;
+      const post: Post = { floor, base, point, owners, arms: Array.from(node.edges, (e) => e.point), ties: [] };
+      posts.push(post);
+      postAt.set(node, post);
       anchor(node);
     };
     for (const node of layer.values()) {
@@ -79,6 +95,22 @@ export function planSupports(town: Town): Post[] {
       }
       if (far) place(far);
     }
+    for (const [node, post] of postAt)
+      for (const first of post.floor === floor ? node.edges : []) {
+        const way = [node, first];
+        while (!postAt.has(way.at(-1)!) && way.length <= TIE) {
+          const next = [...way.at(-1)!.edges].filter((n) => !way.includes(n));
+          if (next.length !== 1) break;
+          way.push(next[0]);
+        }
+        const to = postAt.get(way.at(-1)!);
+        // Each pair is met twice, once from either end.
+        if (!to || to === post || to.ties.some((t) => t.to === post)) continue;
+        const floors: number[] = [];
+        for (let f = Math.max(post.base, to.base, 0) + 1; f < floor; f++)
+          if (!way.some(({ owners }) => owners.some((i) => town.has(i, f) || town.has(i, f - 1)))) floors.push(f);
+        post.ties.push({ to, floors });
+      }
   }
   return posts;
 }

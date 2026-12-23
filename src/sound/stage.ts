@@ -16,19 +16,25 @@ export const chance = () => Math.random();
 export const between = (a: number, b: number) => a + chance() * (b - a);
 export const pick = <T>(list: readonly T[]) => list[Math.floor(chance() * list.length)];
 
+/** A finished sound: one list for each ear, or a single one. */
+export type Samples = Float32Array<ArrayBuffer>[];
+export function toBuffer(ctx: BaseAudioContext, samples: Samples) {
+  const buffer = ctx.createBuffer(samples.length, samples[0].length, ctx.sampleRate);
+  samples.forEach((side, n) => buffer.copyToChannel(side, n));
+  return buffer;
+}
+
 /** Seconds of noise before it repeats, and of the blend that hides the seam. */
 const LOOP = 7,
   SEAM = 0.5;
 /** Seconds the echo takes to die away. */
 const ECHO = 3.4;
 
-function noise(ctx: BaseAudioContext, next: () => () => number) {
-  const { sampleRate } = ctx,
-    length = Math.round(LOOP * sampleRate),
+function noise(sampleRate: number, next: () => () => number): Samples {
+  const length = Math.round(LOOP * sampleRate),
     seam = Math.round(SEAM * sampleRate);
-  const buffer = ctx.createBuffer(2, length, sampleRate);
-  for (let side = 0; side < 2; side++) {
-    const data = buffer.getChannelData(side),
+  return [0, 1].map(() => {
+    const data = new Float32Array(length),
       sample = next();
     for (let i = 0; i < length; i++) data[i] = sample();
     // The end runs on into the beginning.
@@ -36,8 +42,8 @@ function noise(ctx: BaseAudioContext, next: () => () => number) {
       const u = (i / seam) * (Math.PI / 2);
       data[i] = data[i] * Math.sin(u) + sample() * Math.cos(u);
     }
-  }
-  return buffer;
+    return data;
+  });
 }
 const white = () => () => chance() * 2 - 1;
 /** Paul Kellet's filter: every octave is equally loud. */
@@ -60,21 +66,27 @@ function brown() {
     return last * 5;
   };
 }
-function echo(ctx: BaseAudioContext) {
-  const length = Math.round(ECHO * ctx.sampleRate),
-    buffer = ctx.createBuffer(2, length, ctx.sampleRate);
-  for (let side = 0; side < 2; side++) {
-    const data = buffer.getChannelData(side);
+function echo(sampleRate: number): Samples {
+  const length = Math.round(ECHO * sampleRate);
+  return [0, 1].map(() => {
+    const data = new Float32Array(length);
     let dull = 0;
     for (let i = 0; i < length; i++) {
       const u = i / length;
       // High notes die first, as they do in open air.
       dull += (chance() * 2 - 1 - dull) * (0.6 * (1 - u) ** 2 + 0.04);
-      data[i] = dull * (1 - u) ** 3.2 * Math.min(1, i / (0.012 * ctx.sampleRate));
+      data[i] = dull * (1 - u) ** 3.2 * Math.min(1, i / (0.012 * sampleRate));
     }
-  }
-  return buffer;
+    return data;
+  });
 }
+/** The noises and the echo, which take a moment to make. */
+export const basics = (sampleRate: number) => ({
+  echo: echo(sampleRate),
+  white: noise(sampleRate, white),
+  pink: noise(sampleRate, pink),
+  brown: noise(sampleRate, brown),
+});
 
 /**
  * Rounds off peaks, such as thunder on top of rain, before they clip. Below `KNEE` nothing is touched.
@@ -95,17 +107,17 @@ export function guard(ctx: BaseAudioContext, to: AudioNode) {
   return gain(ctx, 1 / RANGE, shaper);
 }
 
-export function buildStage(ctx: BaseAudioContext, speaker: AudioNode): Stage {
+export function buildStage(ctx: BaseAudioContext, speaker: AudioNode, made = basics(ctx.sampleRate)): Stage {
   const hall = ctx.createConvolver();
-  hall.buffer = echo(ctx);
+  hall.buffer = toBuffer(ctx, made.echo);
   hall.connect(speaker);
   return {
     ctx,
     out: speaker,
     hall,
-    white: noise(ctx, white),
-    pink: noise(ctx, pink),
-    brown: noise(ctx, brown),
+    white: toBuffer(ctx, made.white),
+    pink: toBuffer(ctx, made.pink),
+    brown: toBuffer(ctx, made.brown),
   };
 }
 

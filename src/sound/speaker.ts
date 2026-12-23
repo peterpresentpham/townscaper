@@ -1,4 +1,5 @@
 import { buildStage, gain, guard, type Stage } from './stage';
+import { order } from './workshop';
 
 const KEYS = { on: 'bay-sound', music: 'bay-music' };
 function saved(key: string) {
@@ -11,15 +12,26 @@ function saved(key: string) {
 /** What the player wants to hear. */
 export const sound = { on: saved(KEYS.on), music: saved(KEYS.music) };
 
-let ctx: AudioContext | undefined, speaker: GainNode, stage: Stage;
+let ctx: AudioContext | undefined, speaker: GainNode, stage: Stage | undefined;
+
+function open() {
+  if (ctx) return ctx;
+  ctx = new AudioContext();
+  speaker = gain(ctx, sound.on ? 1 : 0, ctx.destination);
+  return ctx;
+}
+/** Gets all ready while the page loads, or the first click would hold up the picture. It stays silent until then. */
+export async function prepare() {
+  if (!sound.on) return;
+  const ctx = open(),
+    made = await order('basics', ctx.sampleRate);
+  stage ??= buildStage(ctx, guard(ctx, speaker), made);
+}
 
 /** Browsers only allow sound after a click or a key. Call this from one. */
 export function wake() {
-  if (!ctx) {
-    ctx = new AudioContext();
-    speaker = gain(ctx, sound.on ? 1 : 0, ctx.destination);
-    stage = buildStage(ctx, guard(ctx, speaker));
-  }
+  const ctx = open();
+  stage ??= buildStage(ctx, guard(ctx, speaker));
   if (!document.hidden && ctx.state !== 'running') void ctx.resume();
   return stage;
 }

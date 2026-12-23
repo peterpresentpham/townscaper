@@ -8,7 +8,7 @@ import { createRain } from '../sound/rain';
 import { strike } from '../sound/thunder';
 import { createWind } from '../sound/wind';
 import { MIX, roughness, windForce } from '../sound/soundscape';
-import { sound, wake } from '../sound/speaker';
+import { prepare, sound, wake } from '../sound/speaker';
 import { branch, type Branch, type Stage } from '../sound/stage';
 import { pluck, shutter } from '../sound/touch';
 import { bell, createTrain, horn } from '../sound/train';
@@ -192,6 +192,7 @@ export const SCENES: Scene[] = [
 ];
 
 export function createDesk() {
+  void prepare();
   /** Loudness of each part against the game, where 1 is as in the game. */
   const levels = Object.fromEntries(Object.keys(MIX).map((part) => [part, 1])) as Record<Part, number>;
   const buses = new Map<Part, Branch>(),

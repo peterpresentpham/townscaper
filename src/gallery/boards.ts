@@ -4,7 +4,7 @@ import type { Town } from '../core/town';
 import type { WeatherKind } from '../environment/weather';
 import type { Materials } from '../render/kit';
 import { boats, flowers, gulls, pots, train, trees } from './props';
-import { crowns, houses, places, quarter, skies } from './towns';
+import { crowns, houses, places, quarter, skies, stilts } from './towns';
 
 export type Point = [number, number, number];
 /** One thing to look at. */
@@ -50,6 +50,7 @@ export const CATEGORIES: Category[] = [
   { id: 'nha', title: 'Nhà', note: '10 màu tường', grids: true, make: houses },
   { id: 'noc', title: 'Nóc tháp', note: '7 kiểu', grids: true, make: crowns },
   { id: 'congtrinh', title: 'Công trình', note: 'Sân, cầu, gác, dãy nhà', grids: true, make: places },
+  { id: 'cot', title: 'Cột chống', note: '7 kiểu nhà treo', grids: true, make: stilts },
   { id: 'pho', title: 'Góc phố', note: 'Phố khởi đầu của game', grids: true, make: quarter },
   { id: 'cay', title: 'Cây', note: '12 loài, mỗi loài 3 dáng', versions: 3, make: trees },
   { id: 'hoa', title: 'Hoa bồn cửa', note: '10 loài, mỗi loài 4 bồn', versions: 4, make: flowers },

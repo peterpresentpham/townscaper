@@ -8,7 +8,7 @@ import { createSea } from './sea';
 import { createRain } from './rain';
 import { strike } from './thunder';
 import { createWind } from './wind';
-import { awake, sound } from './speaker';
+import { awake, prepare, sound } from './speaker';
 import { branch, chance, type Stage } from './stage';
 import { createTrain, type TrainHeard } from './train';
 
@@ -87,6 +87,7 @@ export function buildSoundscape(stage: Stage) {
 
 /** Plays the scene for as long as the page is open. `read` tells what it looks like now. */
 export function createSoundscape(read: () => Scene) {
+  void prepare();
   let playing: { stage: Stage; scape: ReturnType<typeof buildSoundscape> } | undefined;
   // Its own clock: with motion off the picture stands still, but the sea is still heard.
   setInterval(() => {

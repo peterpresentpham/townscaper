@@ -1,4 +1,5 @@
-import { between, chance, filter, gain, type Stage } from './stage';
+import { between, chance, filter, gain, toBuffer, type Samples, type Stage } from './stage';
+import { order } from './workshop';
 
 /**
  * Lightning is a crooked channel kilometres long, and all of it bangs at the same moment. What makes thunder is
@@ -27,11 +28,9 @@ const CLEAR = 2.3e6,
   BRIGHTEST = 8500;
 
 /** A clap of thunder from a channel that starts `foot` metres away. */
-function roll(ctx: BaseAudioContext, foot: number) {
-  const { sampleRate } = ctx,
-    length = Math.round(LONGEST * sampleRate),
-    buffer = ctx.createBuffer(2, length, sampleRate),
-    sides = [buffer.getChannelData(0), buffer.getChannelData(1)];
+export function roll(sampleRate: number, foot: number): Samples {
+  const length = Math.round(LONGEST * sampleRate),
+    sides = [new Float32Array(length), new Float32Array(length)];
   /** The shock of one piece: a jump up, a straight fall below zero, a jump back. */
   function shock(seconds: number, loud: number, side: number) {
     const start = Math.round(seconds * sampleRate),
@@ -105,15 +104,18 @@ function roll(ctx: BaseAudioContext, foot: number) {
   // Single peaks are rounded off, so the whole can be as loud as thunder should be.
   const most = 2.6 * Math.sqrt(power / sampleRate / 2);
   for (const data of sides) for (let i = 0; i < length; i++) data[i] = Math.tanh(data[i] / most);
-  return buffer;
+  return sides;
 }
 
 /** `far` 0 is right overhead: the air tears, then it rolls away. At 1 there is only a long low grumble. */
 export function strike({ ctx, hall }: Stage, out: AudioNode, now: number, far: number) {
   const source = ctx.createBufferSource(),
     level = gain(ctx, 1.6 - 0.7 * far, out, gain(ctx, 0.08, hall));
-  source.buffer = roll(ctx, NEAREST + (FURTHEST - NEAREST) * far ** 1.3);
   source.connect(filter(ctx, 'highpass', 38, 0.5, level));
   // Light is here at once, the sound takes its time. Not as long as in truth, or nobody would link the two.
-  source.start(now + 0.12 + 2.6 * far);
+  const start = now + 0.12 + 2.6 * far;
+  void order('roll', ctx.sampleRate, NEAREST + (FURTHEST - NEAREST) * far ** 1.3).then((made) => {
+    source.buffer = toBuffer(ctx, made);
+    source.start(Math.max(start, ctx.currentTime));
+  });
 }

@@ -1,4 +1,5 @@
-import { between, chance, filter, gain, hiss, type Stage } from './stage';
+import { between, chance, filter, gain, hiss, toBuffer, type Samples, type Stage } from './stage';
+import { order } from './workshop';
 
 /**
  * Rain is thousands of tiny blows, and each blow sounds at every pitch at once. That is what the ear tells
@@ -27,13 +28,12 @@ const LAYERS = {
   heavy: { seconds: 6.7, rate: 32, blow: [2.5, 7], contrast: 2.5, splash: [0.05, 12], hard: [0.03, 0.12] },
 } satisfies Record<string, Shower>;
 
-function shower(ctx: BaseAudioContext, { seconds, rate, blow, contrast, splash, hard }: Shower) {
-  const { sampleRate } = ctx,
+export function shower(sampleRate: number, layer: keyof typeof LAYERS): Samples {
+  const { seconds, rate, blow, contrast, splash, hard } = LAYERS[layer],
     length = Math.round(seconds * sampleRate),
     ms = sampleRate / 1000,
-    buffer = ctx.createBuffer(2, length, sampleRate),
-    left = buffer.getChannelData(0),
-    right = buffer.getChannelData(1);
+    left = new Float32Array(length),
+    right = new Float32Array(length);
   for (let n = 0; n < rate * seconds; n++) {
     const start = Math.floor(chance() * length),
       size = chance() ** contrast,
@@ -60,7 +60,7 @@ function shower(ctx: BaseAudioContext, { seconds, rate, blow, contrast, splash, 
       mist *= thin;
     }
   }
-  return buffer;
+  return [left, right];
 }
 
 /** Rain on the town. The heavier it gets, the more drops melt into one sound. */
@@ -72,7 +72,9 @@ export function createRain(stage: Stage, out: AudioNode) {
   function build() {
     const layer = (name: keyof typeof LAYERS, low: number, high: number) => {
       const level = gain(ctx, 0, out);
-      hiss(ctx, shower(ctx, LAYERS[name]), tone(low, high, level), ctx.currentTime);
+      void order('shower', ctx.sampleRate, name).then((made) =>
+        hiss(ctx, toBuffer(ctx, made), tone(low, high, level), ctx.currentTime),
+      );
       return level;
     };
     return { far: layer('far', 160, 5200), near: layer('near', 180, 8000), heavy: layer('heavy', 80, 3000) };
