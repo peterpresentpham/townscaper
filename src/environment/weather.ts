@@ -1,6 +1,8 @@
 /** What the sky is doing right now. Every level runs from 0 to 1 and changes gradually. */
 export interface Weather {
   overcast: number;
+  /** The overcast level the sky is heading for. */
+  coming: number;
   rain: number;
   snow: number;
   mist: number;
@@ -21,11 +23,11 @@ interface Kind {
 }
 
 export const KINDS = {
-  clear: { sky: {}, odds: 5, stay: [60, 110] },
-  cloudy: { sky: { overcast: 0.75 }, odds: 2, stay: [35, 60] },
-  rain: { sky: { overcast: 0.95, rain: 0.55, mist: 0.15 }, odds: 2, stay: [40, 70] },
-  storm: { sky: { overcast: 1, rain: 1, mist: 0.2, storm: 1 }, odds: 1, stay: [40, 60] },
-  fog: { sky: { overcast: 0.5, mist: 1 }, odds: 1, stay: [35, 55] },
+  clear: { sky: {}, odds: 5, stay: [90, 160] },
+  cloudy: { sky: { overcast: 0.75 }, odds: 2, stay: [55, 85] },
+  rain: { sky: { overcast: 0.95, rain: 0.55, mist: 0.15 }, odds: 2, stay: [55, 85] },
+  storm: { sky: { overcast: 1, rain: 1, mist: 0.2, storm: 1 }, odds: 1, stay: [55, 75] },
+  fog: { sky: { overcast: 0.5, mist: 1 }, odds: 1, stay: [45, 65] },
   snow: { sky: { overcast: 0.8, snow: 1, mist: 0.2 }, odds: 1, stay: [70, 100] },
 } satisfies Record<string, Kind>;
 export type WeatherKind = keyof typeof KINDS;
@@ -34,6 +36,8 @@ export const CHOICES = ['auto', ...Object.keys(KINDS)] as WeatherChoice[];
 
 /** Change per second of the sky, and of water and snow building up and going away. */
 const SKY_RATE = 0.16;
+/** Clouds gather more slowly than rain sets in. */
+export const CLOUD_RATE = 0.06;
 const WET_RATE = 0.12,
   DRY_RATE = 0.03;
 const SNOW_RATE = 0.045,
@@ -50,6 +54,7 @@ const near = (from: number, to: number, by: number) => (from < to ? Math.min(to,
 export function createWeather(choice: WeatherChoice, thunder: () => void) {
   const now: Weather = {
     overcast: 0,
+    coming: 0,
     rain: 0,
     snow: 0,
     mist: 0,
@@ -95,7 +100,8 @@ export function createWeather(choice: WeatherChoice, thunder: () => void) {
       if (choice === 'auto' && (left -= dt) <= 0) turn(pickNext());
       const by = instant ? 1 : dt * SKY_RATE;
       const falling = !instant && Math.max(now.rain, now.snow) > 0.1;
-      now.overcast = near(now.overcast, Math.max(goal('overcast'), falling ? 0.7 : 0), by);
+      now.coming = Math.max(goal('overcast'), falling ? 0.7 : 0);
+      now.overcast = near(now.overcast, now.coming, instant ? 1 : dt * CLOUD_RATE);
       now.mist = near(now.mist, goal('mist'), by);
       // Clouds gather before anything falls, and the shower ends before they part.
       const ready = now.overcast > 0.6;

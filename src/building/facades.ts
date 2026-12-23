@@ -54,7 +54,7 @@ export function railing(k: Kit) {
       k.box(S, 0.11, 0.11, [0, 0.69, 1.54], C.cream);
       for (let n = -3; n <= 3; n++) k.box(0.064, 0.52, 0.064, [n * 0.5, 0.43, 1.54], C.iron);
     });
-  k.perch([0.78, 0.745, 1.54], 'onTerrace');
+  k.perch([0.78, 0.745, 1.54]);
 }
 
 export function terrace(k: Kit) {

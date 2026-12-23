@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createDaylight, daylightAt, DAY_LENGTH } from '../../src/environment/daylight.ts';
-import { createWeather, KINDS } from '../../src/environment/weather.ts';
+import { CLOUD_RATE, createWeather, KINDS } from '../../src/environment/weather.ts';
 
 // A whole day passes without a visible jump in the light.
 const frame = 24 / DAY_LENGTH / 60;
@@ -29,10 +29,13 @@ let flashes = 0;
 const weather = createWeather('auto', () => flashes++);
 const seen = new Set();
 let stormy = 0;
+let overcast = weather.now.overcast;
 for (let i = 0; i < 7200 * 20; i++) {
   weather.update(0.05);
   const now = weather.now;
   seen.add(weather.kind);
+  assert(Math.abs(now.overcast - overcast) <= 0.05 * CLOUD_RATE + 1e-9, 'clouds gather slowly');
+  overcast = now.overcast;
   for (const [key, level] of Object.entries(now)) assert(level >= 0 && level <= 1, key);
   if (now.rain > 0.2 || now.snow > 0.2) assert(now.overcast > 0.4);
   if (now.storm > 0.7) stormy += 0.05;

@@ -13,7 +13,8 @@ Read `docs/KY-THUAT.md` first: it maps each task to its source files and lists k
 | `src/building/` | Storeys, facades, openings, roofs, piers. |
 | `src/render/` | Geometry kit, materials, shadows, post-processing, profiler. |
 | `src/environment/` | Sky, sea, plants, harbour. |
-| `src/birds/` | Gulls and birdwatching mode. |
+| `src/railway/` | The line across the sea behind the map, its train and timetable. |
+| `src/birds/` | The gulls that fly round the town. |
 | `src/ui/` | Interface, its texts in both languages, camera navigation, sound. |
 | `public/` | Icons, share image and web manifest, copied as they are. |
 | `seo/` | `robots.txt`, `sitemap.xml`, `llms.txt`. The build fills in `%SITE_URL%` from `vite.config.ts`. |

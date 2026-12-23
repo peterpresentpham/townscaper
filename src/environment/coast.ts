@@ -47,6 +47,8 @@ export function createCoast() {
     limits = new Float64Array(FIELD + 1);
   const uniforms = { coast: { value: field }, coastExtent: { value: EXTENT } };
 
+  let known = '';
+
   function draw(town: Town, extent: number) {
     const place = (v: number) => (v / extent + 0.5) * FIELD;
     plan.clearRect(0, 0, FIELD, FIELD);
@@ -83,7 +85,11 @@ export function createCoast() {
   }
   return {
     uniforms,
+    /** Slow, and most changes only touch houses, so it stops when the land is still the same. */
     update(town: Town) {
+      const land = town.irregular + town.cells.map((c) => +(c.t === 'bridge' || c.t === 'water')).join('');
+      if (land === known) return;
+      known = land;
       let reach = 0;
       town.cells.forEach((cell, i) => {
         if (cell.t === 'bridge' || cell.t === 'water') return;

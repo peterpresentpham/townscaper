@@ -1,14 +1,15 @@
 import { setupLanguage } from './language';
 
+const CAMERA = 'M3 8h4l2-3h6l2 3h4v11H3ZM8.5 13a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0';
+const FILM = 'M3 7h12v10H3ZM15 11l6-3.5v9L15 13';
 const icons: Record<string, string> = {
-  birds: 'M2 7q5 -1 10 6 4 -7 10 -6 -5 2 -8 8l-2 2 -2 -2 Q7 9 2 7Z',
-  birdAction: 'M12 4v15M6 13l6 6 6-6',
-  birdPause: 'M8 5v14M16 5v14',
-  birdResume: 'M6 4l13 8-13 8Z',
-  birdNext: 'M9 6l6 6-6 6',
-  birdBack: 'M15 6l-6 6 6 6',
-  birdClose: 'M6 6l12 12M6 18 18 6',
-  scatter: 'M2 14q4 0 7 5 2-5 7-5M9 7q4 0 7 4 2-4 6-4M2 4l4 4M3 10h3',
+  snapshot: CAMERA,
+  snapshotHere: CAMERA,
+  record: FILM,
+  recordHere: FILM,
+  keepsakeSave: 'M12 4v11M7 11l5 5 5-5M4 20h16',
+  keepsakeShare: 'M12 15V3M7.5 7.5 12 3l4.5 4.5M6 11H4v10h16V11h-2',
+  keepsakeClose: 'M6 6l12 12M6 18 18 6',
   explore: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16.5 7.5l-2.8 6.2-6.2 2.8 2.8-6.2Z',
   undo: 'M9 5 3 11l6 6M3 11h11q7 0 7 8',
   redo: 'M15 5l6 6-6 6m6-6H10q-7 0-7 8',

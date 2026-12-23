@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hash } from '../core/grid';
 import { weathered } from '../render/surfaces';
+import { thriftyLight } from '../render/thriftyLight';
 import { windowBox } from './plants/flowers';
 import { POT_KINDS, pot } from './plants/pots';
 import { Sprout } from './plants/sprout';
@@ -56,6 +57,7 @@ material.onBeforeCompile = (shader) => {
         reflectedLight.directDiffuse+=.085*through*directLight.color*diffuseColor.rgb*vec3(1.1,1.12,.55);
       #endif`,
     );
+  shader.fragmentShader = thriftyLight(shader.fragmentShader);
 };
 
 // Every shape is grown once and shared by all plants of its kind.

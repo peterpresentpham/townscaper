@@ -32,7 +32,6 @@ enum Zone {
 export const ZONES = 14;
 
 export interface Look {
-  kind: 'silver' | 'black' | 'brown' | 'young';
   size: number;
   /** How strongly the feathers are mottled. */
   speckle: number;
@@ -40,29 +39,29 @@ export interface Look {
   colours: string[];
 }
 export const LOOKS: Look[] = [
+  // Herring gull.
   {
-    kind: 'silver',
     size: 0.95,
     speckle: 0,
     // prettier-ignore
     colours: ['#fbfaf4', '#9db0bf', '#ffffff', '#f6b32f', '#eba596', '#a6b8c5', '#2b3240', '#ffffff', '#ffffff', '#eef2f3', '#1b2029', '#f0b63a', '#dc412c', '#ffffff'],
   },
+  // Black-backed gull.
   {
-    kind: 'black',
     size: 1.06,
     speckle: 0,
     // prettier-ignore
     colours: ['#fdfcf7', '#414c5b', '#ffffff', '#f7b32c', '#f2b43c', '#4a5665', '#20252f', '#ffffff', '#ffffff', '#dde4e8', '#1b2029', '#d9563a', '#dc412c', '#ffffff'],
   },
+  // Brown-headed gull.
   {
-    kind: 'brown',
     size: 0.8,
     speckle: 0,
     // prettier-ignore
     colours: ['#fdfbf6', '#b7c6d0', '#54382a', '#b8332b', '#c63d30', '#bccad3', '#2a2e39', '#f4f6f6', '#ffffff', '#e6ecef', '#17120f', '#ffffff', '#b8332b', '#ffffff'],
   },
+  // Young gull, still mottled.
   {
-    kind: 'young',
     size: 0.89,
     speckle: 0.42,
     // prettier-ignore

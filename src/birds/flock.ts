@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { waterline } from '../environment/sea';
 import { rng } from '../render/kit';
-import type { BirdStatus } from '../ui/words';
 import { FLOCK_SIZE, newBird, resting, type Bird } from './bird';
 import { gullBatch } from './gull';
 import { chooseGate, glidePath, type Perch } from './landing';
@@ -97,7 +96,7 @@ export function createFlock(scene: THREE.Scene) {
       );
       const spot = new V(x, waterline, z);
       if (dry || boats.some((p) => p.distanceToSquared(spot) < 6)) continue;
-      const perch: Perch = { cell: -1, spot, place: 'onWater' };
+      const perch: Perch = { cell: -1, spot };
       if (taken(perch)) continue;
       headFor(b, perch);
       return true;
@@ -277,20 +276,6 @@ export function createFlock(scene: THREE.Scene) {
     fly(b, dt);
   }
 
-  function describe(b: Bird): BirdStatus {
-    if (b.mode === 'perched' || b.mode === 'afloat') {
-      const place = b.perch!.place;
-      if (place === 'onWater') return b.asleep > 0.6 ? 'adrift' : 'swimming';
-      return b.asleep > 0.6 ? 'asleep' : place;
-    }
-    if (b.mode === 'final') return 'landing';
-    if (b.burst > 0) return 'leaving';
-    if (b.mode === 'gate') return 'searching';
-    if (b.mode === 'soar') return 'soaring';
-    if (b.mode === 'skim') return 'skimming';
-    return b.power > 0.35 ? 'flying' : 'gliding';
-  }
-
   // ---------- The town has changed ----------
   function layout(boxes: THREE.Box3[], spots: Perch[], moored: THREE.Vector3[]) {
     const bounds = new THREE.Box3();
@@ -359,7 +344,6 @@ export function createFlock(scene: THREE.Scene) {
         });
       }
       for (const b of birds) {
-        b.status = describe(b);
         const pixels =
           (innerHeight * camera.projectionMatrix.elements[5] * 0.72) / Math.max(0.1, b.pos.distanceTo(camera.position));
         (pixels > CLOSE ? near : far).add(b.pos, b.rotation, b.look, b.size, b.pose);
@@ -372,23 +356,9 @@ export function createFlock(scene: THREE.Scene) {
     birds,
     layout,
     animate,
-    /** Sends up the birds near a point, or all of them. */
-    scatter(point?: THREE.Vector3) {
-      for (const b of birds) if (!point || b.pos.distanceTo(point) < STARTLE) takeoff(b, point ?? center);
-    },
-    get active() {
-      return active;
-    },
-    /** Sends a resting bird up, or a flying one down. False when there is nowhere to land. */
-    toggle(i: number) {
-      const b = birds[i];
-      if (b.perch) {
-        takeoff(b);
-        return true;
-      }
-      b.burst = 0;
-      return land(b) || settleOnWater(b);
+    /** Sends up the birds near a point. */
+    scatter(point: THREE.Vector3) {
+      for (const b of birds) if (b.pos.distanceTo(point) < STARTLE) takeoff(b, point);
     },
   };
 }
-export type Flock = ReturnType<typeof createFlock>;

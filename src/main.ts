@@ -1,6 +1,5 @@
 import { FacadeDetail, DetailCache } from './building/facadeDetail';
 import { createProfiler } from './render/profiler';
-import { birdwatch } from './birds/birdwatch';
 import { createFlock } from './birds/flock';
 import { createClouds } from './environment/clouds';
 import { createSky } from './environment/sky';
@@ -11,9 +10,14 @@ import { Foliage } from './environment/garden';
 import { shadowFocus } from './render/shadowFocus';
 import { createPiers } from './building/piers';
 import { createHarbor } from './environment/harbor';
+import { createRailway } from './railway/railway';
+import { createKeepsake } from './ui/keepsake';
+import { createRecorder } from './ui/recorder';
+import { createSnapshot } from './ui/snapshot';
 import { setupUI } from './ui/ui';
 import { createSea, waterline } from './environment/sea';
 import { createFinish } from './render/finish';
+import { createRest } from './render/rest';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FEATURE_COUNT, buildCell, floorY, type Feature } from './building/cells';
@@ -87,11 +91,14 @@ const atmosphere = createSky(
   // Test pages show the Milky Way only when asked, so their pictures can be compared.
   !sample ? 'sometimes' : location.search.includes('galaxy') ? 'always' : 'never',
 );
-const mats = makeMaterials({ noise: { value: clouds.noise }, air: atmosphere.uniforms });
+sea.mirrorNight(atmosphere.uniforms);
+const around = { noise: { value: clouds.noise }, air: atmosphere.uniforms };
+const mats = makeMaterials(around);
 const rebuildPiers = createPiers(scene, mats);
 const smoke = createSmoke(scene),
   lampGlow = createLampGlow(scene);
 const harbor = createHarbor(scene, mats);
+const railway = createRailway(scene, mats, around);
 const flock = createFlock(scene);
 let ultra = true;
 try {
@@ -144,7 +151,7 @@ const buffer = new THREE.Vector2(),
   viewed = new THREE.Vector3();
 /** The shadows are redrawn each time the sun has moved this far. */
 const SHADOW_STEP = THREE.MathUtils.degToRad(0.15);
-/** While walking or watching birds, the weather is centred this far ahead. */
+/** While walking, the weather is centred this far ahead. */
 const WALK_FOCUS = 14;
 const shadowDir = new THREE.Vector3();
 /** Distance of the light from a flat town. */
@@ -166,8 +173,7 @@ function updateSky(dt: number, passed = 0, instant = false): void {
   daylight.update(dt, testHour === undefined ? passed : 0, instant);
   weather.update(dt, instant);
   if (air.day.light.angleTo(shadowDir) > SHADOW_STEP) placeSun();
-  const roaming = nav.free || watch.active;
-  if (roaming) camera.getWorldDirection(viewed).multiplyScalar(WALK_FOCUS).add(camera.position);
+  if (nav.free) camera.getWorldDirection(viewed).multiplyScalar(WALK_FOCUS).add(camera.position);
   else viewed.copy(controls.target);
   const distance = viewed.distanceTo(camera.position);
   applyLight(ultra, clearFog, distance, daylight.hour);
@@ -190,6 +196,8 @@ const details = new DetailCache();
 interface View {
   detail?: FacadeDetail;
   group: THREE.Group;
+  /** The room its houses and plants take up. */
+  box: THREE.Box3;
   proxies: Proxy[];
   lamps: THREE.Vector3[];
   chimneys: THREE.Vector3[];
@@ -264,6 +272,7 @@ function buildView(i: number): void {
   views[i] = {
     detail,
     group,
+    box: new THREE.Box3().setFromObject(group),
     proxies,
     lamps: kit.lamps,
     chimneys: kit.chimneys,
@@ -289,7 +298,6 @@ function sync(announce = false): void {
   const built = profiler ? performance.now() - buildStart : 0;
   const walls = views.flatMap((v) => v.proxies.filter((p) => p.f >= 0).map((p) => p.mesh));
   nav.setWalls(walls);
-  watch.setWalls(walls);
   rig.setSolids(
     walls,
     views.flatMap((v) => v.proxies.filter((p) => p.f < 0).map((p) => p.mesh)),
@@ -309,9 +317,9 @@ function sync(announce = false): void {
   smoke.layout(views.flatMap((v) => v.chimneys));
   lampGlow.layout(views.flatMap((v) => v.lamps));
   flock.layout(
-    views.map((v) => new THREE.Box3().setFromObject(v.group)),
+    views.map((v) => v.box),
     [
-      ...views.flatMap((v, cell) => (v.ridge ? [{ cell, spot: v.ridge, place: 'onRoof' as const }] : [])),
+      ...views.flatMap((v, cell) => (v.ridge ? [{ cell, spot: v.ridge }] : [])),
       ...views.flatMap((v, cell) => v.perches.map((p) => ({ cell, ...p }))),
     ],
     boats,
@@ -531,7 +539,7 @@ const nav = navigation(
     return new THREE.Vector3(x, 1.35, z);
   },
   (free) => {
-    if (down && painting() && !watch.active) finish();
+    if (down && painting()) finish();
     touches.clear();
     down = null;
     lift = 0;
@@ -542,7 +550,6 @@ const nav = navigation(
     placeLights();
   },
 );
-const watch = birdwatch(flock, camera, controls, toast);
 const rig = cameraRig(
   camera,
   controls,
@@ -559,34 +566,17 @@ const rig = cameraRig(
     if (!point) return null;
     return { point, wall: Math.abs(hit?.face?.normal.y ?? 1) < 0.5, solid: point.y > seaEye };
   },
-  () => !nav.free && !watch.active,
+  () => !nav.free,
   painting,
 );
-function toggleWatch() {
-  if (watch.active) {
-    watch.exit();
-    return;
-  }
-  nav.setFree(false);
-  if (down && painting()) finish();
-  down = null;
-  touches.clear();
-  lift = 0;
-  hover(null);
-  watch.start(0);
-}
-$('birds').onclick = toggleWatch;
-$('explore').onclick = () => {
-  watch.exit();
-  nav.setFree(!nav.free);
-};
+$('explore').onclick = () => nav.setFree(!nav.free);
 $('overview').onclick = frameTown;
 
 canvas.addEventListener('pointerdown', (e) => {
   if (nav.free) return;
   touches.add(e.pointerId);
   if (touches.size > 1) {
-    if (down && painting() && !watch.active) {
+    if (down && painting()) {
       // The first finger of a two-finger drag has already painted a cell: take it back.
       const slip = !down.moved && town.encode() !== down.before;
       finish();
@@ -603,7 +593,7 @@ canvas.addEventListener('pointerdown', (e) => {
     last: -1,
     before: town.encode(),
   };
-  if (!watch.active && down.button === 0 && painting()) {
+  if (down.button === 0 && painting()) {
     down.last = pick(e)?.i ?? -1;
     if (down.last >= 0) paint(down.last);
   }
@@ -611,7 +601,6 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (nav.free) return;
   if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true;
-  if (watch.active) return;
   const rotating = down?.moved && !(down.button === 0 && painting());
   const h = rotating ? null : pick(e);
   hover(h);
@@ -628,11 +617,6 @@ canvas.addEventListener('pointerup', (e) => {
   if (nav.free) return;
   touches.delete(e.pointerId);
   if (!down) return;
-  if (watch.active) {
-    if (!down.moved && down.button === 0) watch.tap(e);
-    down = null;
-    return;
-  }
   if (!down.moved && down.button === 1) {
     const result = trace(e);
     if (result) {
@@ -658,7 +642,7 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('pointercancel', (e) => {
   if (nav.free) return;
   touches.delete(e.pointerId);
-  if (down && !watch.active) finish();
+  if (down) finish();
   down = null;
 });
 canvas.addEventListener('pointerleave', () => hover(null));
@@ -740,14 +724,6 @@ $('share').onclick = () => {
 };
 addEventListener('keydown', (e) => {
   if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-    if (e.code === 'KeyG') {
-      if (!e.repeat) toggleWatch();
-      return;
-    }
-    if (watch.active && e.key === 'Escape') {
-      watch.exit();
-      return;
-    }
     if (e.code === 'KeyF' || (e.key === 'Escape' && nav.free)) {
       if (!e.repeat) $('explore').click();
       return;
@@ -762,7 +738,7 @@ addEventListener('keydown', (e) => {
       return;
     }
   }
-  if (nav.free || watch.active) return;
+  if (nav.free) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
     travel(e.shiftKey ? town.redo() : town.undo());
@@ -791,8 +767,7 @@ function resize(): void {
 addEventListener('resize', () => {
   const ratio = camera.aspect;
   resize();
-  if (Math.abs(Math.log(ratio / camera.aspect)) > 0.45 && !nav.free && !watch.active)
-    frameView(camera.position.y <= seaEye + 0.05);
+  if (Math.abs(Math.log(ratio / camera.aspect)) > 0.45 && !nav.free) frameView(camera.position.y <= seaEye + 0.05);
 });
 
 // ---------- Bắt đầu ----------
@@ -814,7 +789,6 @@ function frameTown() {
   frameView(false);
 }
 function frameView(coast: boolean) {
-  watch.exit();
   nav.setFree(false);
   rig.restore();
   const azimuth = controls.getAzimuthalAngle();
@@ -917,7 +891,17 @@ const bootMs = performance.now() - t0;
 
 let prev = performance.now(),
   shownSecond = -1;
+const rest = createRest(camera);
+const keepsake = createKeepsake(),
+  snapshot = createSnapshot(canvas, keepsake, toast),
+  recorder = createRecorder(canvas, keepsake, toast);
 renderer.setAnimationLoop((now) => {
+  // Tests step through frames by hand, so there every frame counts.
+  if (motion || snapshot.waiting || recorder.running) rest.wake();
+  else if (!profiling && rest.resting()) {
+    prev = now;
+    return;
+  }
   profiler?.begin(now);
   // The first frame can carry a time from before the game finished loading.
   const dt = step || THREE.MathUtils.clamp((now - prev) / 1000, 0, 0.05);
@@ -961,15 +945,12 @@ renderer.setAnimationLoop((now) => {
   // Gulls look for a roof at night, and in a storm.
   flock.animate(advancing ? dt : 0, Math.max(air.day.night, 0.7 * air.weather.storm), camera);
   profiler?.elapsed('birdsMs', birdsAt);
-  if (watch.active) watch.follow(advancing, dt);
-  else {
-    if (!nav.free) {
-      rig.restore();
-      rig.limitOrbit();
-    }
-    nav.update(dt);
-    if (!nav.free) rig.settle(dt);
+  if (!nav.free) {
+    rig.restore();
+    rig.limitOrbit();
   }
+  nav.update(dt);
+  if (!nav.free) rig.settle(dt);
   if (lightFocus.distanceToSquared(nav.free ? camera.position : controls.target) > 1) placeLights();
   const plantsAt = profiler ? performance.now() : 0;
   for (const view of views)
@@ -985,7 +966,7 @@ renderer.setAnimationLoop((now) => {
   details.update(camera, views, mats, innerWidth, innerHeight);
   profiler?.elapsed('facadeMs', detailAt);
   renderer.info.reset();
-  const shown = !document.body.classList.contains('photo');
+  const shown = !snapshot.waiting && !recorder.running && !document.body.classList.contains('photo');
   const visible = cursor.visible && shown,
     edge = boundary.line.visible && shown;
   cursor.visible = fill.visible = boundary.line.visible = false;
@@ -1000,7 +981,8 @@ renderer.setAnimationLoop((now) => {
   }
   mats.solid.userData.wind.value = elapsed;
   harbor.animate(elapsed);
-  const refresh = elapsed - lastEcho > 0.12;
+  railway.update(passed, daylight.mode === 'auto' ? daylight.hour : null, elapsed, air);
+  const refresh = elapsed - lastEcho > (railway.running ? 0.024 : 0.12);
   if (refresh) lastEcho = elapsed;
   // Leave the mirror background transparent so the sea shader can blend the horizon.
   atmosphere.update(elapsed, air);
@@ -1008,17 +990,21 @@ renderer.setAnimationLoop((now) => {
   const shadow = renderer.shadowMap.needsUpdate;
   profiler?.mark('mirror');
   precipitation.show(false);
+  railway.show(false);
   smoke.show(false);
   lampGlow.show(false);
   sea.draw(elapsed * 1000, air, atmosphere.galaxy, refresh || pops.size > 0 || renderer.shadowMap.needsUpdate);
   profiler?.mark('main');
   atmosphere.show(true);
   precipitation.show(true);
+  railway.show(true);
   smoke.show(true);
   lampGlow.show(true);
   cursor.visible = fill.visible = visible;
   boundary.line.visible = edge;
   draw(scene, ultra, air.day.night, fog, air.weather.mist, sunlight(air), profiler?.mark);
+  snapshot.take();
+  recorder.frame();
   profiler?.end(shadow);
 });
 
@@ -1108,12 +1094,12 @@ if (debug)
       birds: () =>
         flock.birds.map((b) => ({
           pos: b.pos.toArray(),
-          status: b.status,
           ridge: b.perch?.cell ?? -1,
           fold: b.pose.fold,
         })),
       night: () => air.day.night,
       setTime: daylight.choose,
+      train: railway.timetable.set,
       rotate: (angle: number) => {
         controls.rotateLeft(angle);
         controls.update();

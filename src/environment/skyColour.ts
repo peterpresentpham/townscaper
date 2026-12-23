@@ -1,4 +1,5 @@
 // Shader code for the colour of the sky, shared by everything that shows or reflects it.
+import { bendGLSL } from './cloudShape';
 
 // The sky, the sea and the clouds far away all fade into the same colour at the horizon.
 export const horizonGLSL = `
@@ -38,12 +39,12 @@ export const cloudColourGLSL = `
   // c is the light in the cloud, already divided by how solid it is.
   vec3 cloudColour(vec3 c, float solid, float facing, vec3 air, float dusk, float night){
     // Day: cool blue folds under warm white tops.
-    vec3 shade=mix(vec3(.17,.28,.47),vec3(.50,.67,.90),c.g);
-    vec3 light=vec3(1.72,1.52,1.23);
+    vec3 shade=mix(vec3(.125,.20,.33),vec3(.40,.56,.80),c.g);
+    vec3 light=vec3(1.42,1.27,1.05);
     // Low sun: violet folds, rose flanks, gold towards the sun.
     float west=.5+.5*facing;
-    shade=mix(shade,mix(vec3(.13,.10,.27),vec3(.36,.24,.48),c.g),dusk);
-    vec3 low=mix(vec3(1.5,.58,.36),vec3(1.75,.62,.13),west*west)*(1.-night)*(1.-night);
+    shade=mix(shade,mix(vec3(.105,.085,.25),vec3(.42,.26,.50),c.g),dusk);
+    vec3 low=mix(vec3(2.,.74,.36),vec3(2.4,.88,.20),west*west)*(1.-night)*(1.-night);
     light=mix(light,evening(low),dusk);
     shade=mix(shade,mix(vec3(.013,.021,.052),vec3(.045,.066,.135),c.g),night);
     light=mix(light,vec3(.20,.27,.45),night);
@@ -55,7 +56,7 @@ export const cloudColourGLSL = `
     col+=light*(.5*pow(max(0.,facing),4.)+1.7*pow(max(0.,facing),24.))*(1.-solid)*solid*(2.6+dusk);
     vec3 grey=haze*mix(.30+1.15*c.g+.9*c.r,.06+1.75*c.g+1.1*c.r,smoothstep(.75,1.,overcast));
     col=mix(col,grey,.88*overcast);
-    return mix(col,air,c.b*.9);
+    return mix(col,air,(1.-exp(-c.b*2.))*.9);
   }
 `;
 
@@ -63,15 +64,45 @@ export const cloudColourGLSL = `
 export const cloudsGLSL = `
   uniform sampler2D cloudsBefore, cloudsAfter;
   uniform float cloudFade;
+  uniform vec4 cloudShift;
+  ${bendGLSL}
   // More rows near the horizon, where the clouds are small and the camera looks most.
   vec2 cloudSpot(vec3 d){
     float up=degrees(asin(clamp(d.y,0.,1.)));
-    return vec2(atan(d.z,d.x)/6.2831853+.5, up/(up+45.)*1.5);
+    return vec2(atan(d.z,d.x)/6.2831853+.5, up/(up+60.)/.6);
   }
-  // r: direct light, g: light from the sky, b: distance haze, all times a: how solid it is.
+  // Where the cloud now seen in this direction, \`far\` kilometres away, stood when the picture was drawn.
+  vec3 blownFrom(vec3 d, float far, vec2 shift){
+    vec2 flat_=d.xz*far+shift;
+    float high=d.y*far+BEND*far*far;
+    return normalize(vec3(flat_.x,high-BEND*dot(flat_,flat_),flat_.y));
+  }
+  // Clear air counts as a low cloud, so the wind blows evenly across the edges.
+  float farOf(vec2 sum, vec3 d){ return (sum.x*72.+.03*min(60.,distanceTo(1.7,max(0.,d.y))))/(sum.y+.03); }
+  const vec2 ASIDE=vec2(.0009,.003);
+  // A picture tells how far away its clouds are, but only at the place where they stood back then.
+  // So guess the place, read the distance there, and guess again. \`far\` comes in and goes out better.
+  vec4 blown(sampler2D picture, vec3 d, vec2 shift, int guesses, inout float far){
+    for(int i=0;i<guesses;i++){
+      vec2 at=cloudSpot(blownFrom(d,far,shift));
+      vec2 sum=(textureLod(picture,at+ASIDE,0.).ba+textureLod(picture,at-ASIDE,0.).ba)*.5;
+      far=mix(far,farOf(sum,d),i==0?1.:.7);
+    }
+    return textureLod(picture,cloudSpot(blownFrom(d,far,shift)),0.);
+  }
+  // r: direct light, g: light from the sky, b: distance, all times a: how solid it is.
+  vec4 cloudsAt(vec3 d, int guesses, out float far){
+    float a=min(60.,distanceTo(1.7,max(0.,d.y))), b=a;
+    vec4 old=blown(cloudsBefore,d,cloudShift.xy,guesses,a), new_=blown(cloudsAfter,d,cloudShift.zw,guesses,b);
+    float x=old.a*(1.-cloudFade), y=new_.a*cloudFade;
+    far=(a*x+b*y+.001*b)/(x+y+.001);
+    return mix(old,new_,cloudFade);
+  }
+  // For reflections: takes every cloud for a low one, which no ripple or window pane gives away.
   vec4 cloudsAt(vec3 d){
-    vec2 at=cloudSpot(d);
-    return mix(textureLod(cloudsBefore,at,0.),textureLod(cloudsAfter,at,0.),cloudFade);
+    float far=min(60.,distanceTo(1.7,max(0.,d.y)));
+    return mix(textureLod(cloudsBefore,cloudSpot(blownFrom(d,far,cloudShift.xy)),0.),
+      textureLod(cloudsAfter,cloudSpot(blownFrom(d,far,cloudShift.zw)),0.),cloudFade);
   }
 `;
 

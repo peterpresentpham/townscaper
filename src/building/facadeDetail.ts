@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Kit, type Materials } from '../render/kit';
+import type { Piece } from '../render/piece';
 import { Surface } from '../render/surfaces';
 import type { FaceLayout, Opening } from './facadeLayout';
 import { shade } from './paint';
@@ -14,7 +15,7 @@ type Anchor = {
 
 /** Round windows have neither handle nor hinges, so there is nothing to add up close. */
 const isPlain = (o: Opening) => !o.door && o.shape === 'round';
-const hardware = new Map<string, THREE.BufferGeometry>();
+const hardware = new Map<string, Piece>();
 function hardwareFor(o: Opening, ratio: number) {
   const key = [o.door, o.shape, o.shutters, o.width, o.paint, ratio].join('/');
   let parts = hardware.get(key);

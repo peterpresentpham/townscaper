@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 // The only place that knows the public address. Search engines need absolute links.
-const SITE_URL = 'https://townscaper-taupe.vercel.app';
+const SITE_URL = 'https://cloudbay.peter-present.xyz';
 const withSite = (text: string) => text.replaceAll('%SITE_URL%', SITE_URL);
 
 // Fills in the address in the pages, and in the files crawlers read.

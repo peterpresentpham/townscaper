@@ -71,7 +71,7 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
         // error only where every neighbour is water too, so quays keep their outline.
         vec2 riseStep=2.*vec2(eye[0].y*inverseProjection[0].x, eye[1].y*inverseProjection[1].y);
         float slack=1.8*inverseProjection[1].y*pixel.y;
-        // Walking and birdwatching put the near plane very close, which rounds far depths coarsely.
+        // Walking puts the near plane very close, which rounds far depths coarsely.
         float nearPlane=1./(inverseProjection[3].w-inverseProjection[2].w);
         float rounding=4e-7*abs(rise)/nearPlane;
         bool openWater=abs(worldY-waterHeight)<.004+slack*raw+rounding*raw*raw;
@@ -106,7 +106,11 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
           shade += max(0., slope.x + slope.y - .08)*(1.-.72*fraction*closeUp);
         }
         shade *= 1. - smoothstep(.7, .78, raw / far);
-        vec3 c = texture2D(paint, vUv).rgb;
+        vec4 painted = texture2D(paint, vUv);
+        vec3 c = painted.rgb;
+        // Spray, and things not quite there yet, leave less than 1: ink and shade fade with it.
+        float inked = clamp(painted.a, 0., 1.);
+        shade *= inked;
         if(high && closeUp>0.){
           vec3 crossSum=texture2D(paint,vUv+vec2(pixel.x,0.)).rgb+texture2D(paint,vUv-vec2(pixel.x,0.)).rgb
             +texture2D(paint,vUv+vec2(0.,pixel.y)).rgb+texture2D(paint,vUv-vec2(0.,pixel.y)).rgb;
@@ -114,6 +118,7 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
         }
         c *= exp(-shade * (high?vec3(.113,.097,.078):vec3(.148,.12,.096)));
         float contour=openWater?0.:max(smoothstep(3.*unit,9.*unit,ink),.48*smoothstep(.8,1.6,fold));
+        contour*=inked*inked;
         // Outlines sink into the mist together with the walls they belong to.
         contour*=1.-murk.z*smoothstep(murk.x,murk.y,raw);
         if(high){

@@ -2,10 +2,27 @@
 let ctx: AudioContext | undefined;
 const SCALE = [0, 2, 5, 7, 9, 12, 14, 17];
 export const sound = { on: true };
+/** Everything that sounds goes through here, so a video can listen in. */
+let speaker: GainNode | undefined;
+/** Browsers only allow sound after a click or a key. Call this from one. */
+function wake(): AudioContext {
+  if (!ctx) {
+    ctx = new AudioContext();
+    speaker = ctx.createGain();
+    speaker.connect(ctx.destination);
+  }
+  void ctx.resume();
+  return ctx;
+}
+/** The sound of the game as a track for a video, until `stop` is called. */
+export function listen() {
+  const ear = wake().createMediaStreamDestination();
+  speaker!.connect(ear);
+  return { track: ear.stream.getAudioTracks()[0], stop: () => speaker!.disconnect(ear) };
+}
 export function pluck(step: number, soft = false): void {
   if (!sound.on) return;
-  ctx ??= new AudioContext();
-  void ctx.resume();
+  const ctx = wake();
   const t = ctx.currentTime,
     f = 293.7 * 2 ** (SCALE[Math.max(0, step) % SCALE.length] / 12);
   for (const [mul, vol, len] of [
@@ -20,9 +37,30 @@ export function pluck(step: number, soft = false): void {
     o.frequency.exponentialRampToValueAtTime(f * mul, t + 0.05);
     g.gain.setValueAtTime(vol * (soft ? 0.4 : 1), t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    o.connect(g).connect(ctx.destination);
+    o.connect(g).connect(speaker!);
     o.start(t);
     o.stop(t + len);
+  }
+}
+
+/** The two clicks of a camera shutter. */
+export function shutter(): void {
+  if (!sound.on) return;
+  const ctx = wake();
+  for (const [wait, pitch, loud] of [
+    [0, 2600, 0.22],
+    [0.075, 1700, 0.16],
+  ]) {
+    const start = ctx.currentTime + wait,
+      source = noise(ctx, 0.05),
+      filter = ctx.createBiquadFilter(),
+      gain = ctx.createGain();
+    filter.type = 'bandpass';
+    filter.frequency.value = pitch;
+    gain.gain.setValueAtTime(loud, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.045);
+    source.connect(filter).connect(gain).connect(speaker!);
+    source.start(start);
   }
 }
 
@@ -48,7 +86,7 @@ export function rainfall(level: number): void {
     filter.frequency.value = 1500;
     rainGain = ctx.createGain();
     rainGain.gain.value = 0;
-    source.connect(filter).connect(rainGain).connect(ctx.destination);
+    source.connect(filter).connect(rainGain).connect(speaker!);
     source.start();
   }
   rainGain.gain.setTargetAtTime(sound.on ? level * 0.05 : 0, ctx.currentTime, 0.3);
@@ -66,6 +104,6 @@ export function thunder(): void {
   gain.gain.setValueAtTime(0.0001, start);
   gain.gain.exponentialRampToValueAtTime(0.32, start + 0.12);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + 2.8);
-  source.connect(filter).connect(gain).connect(ctx.destination);
+  source.connect(filter).connect(gain).connect(speaker!);
   source.start(start);
 }

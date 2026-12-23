@@ -13,6 +13,10 @@ export enum Surface {
   Gloss,
   /** Hangs from its upper edge and moves in the wind. */
   Cloth,
+  /** Inside of a carriage: in the shade by day, lit by its lamps after dark. */
+  Indoor = 0.2,
+  /** A lamp or a lens that shines by itself. */
+  Lamp = 0.4,
 }
 /** Painted iron, doors and shutters shine a little. They are known by their colour. */
 const GLOSSY = new Set(
@@ -71,7 +75,7 @@ export function surfaceMaterial(around?: Surroundings) {
     });
     shader.vertexShader = surfaceVertex(shader.vertexShader);
     shader.fragmentShader = surfaceFragment(shader.fragmentShader);
-    weathered(shader, '1.-step(5.5,detail.z)*step(detail.z,7.5)');
+    weathered(shader, '(1.-step(5.5,detail.z)*step(detail.z,7.5))*(1.-step(.1,detail.z)*step(detail.z,.5))');
   };
   return solid;
 }

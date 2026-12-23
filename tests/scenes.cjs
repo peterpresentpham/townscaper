@@ -68,7 +68,6 @@ function scene(key, irregular = true) {
         }
       break;
     case 'D':
-    case 'E':
       t.starter();
       break;
     default:

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 /** How much a mood may change in one second, so a new day never starts with a jump. */
 const EASE = 0.04;
+/** Clouds thin out and thicken more slowly, or they would seem to change on the spot. */
+const COVER_EASE = 0.012;
 
 // eslint-disable-next-line no-restricted-properties -- the look of the sky never shapes the town
 const between = (a: number, b: number) => a + Math.random() * (b - a);
@@ -43,7 +45,8 @@ export function createSkyMood(varied: boolean) {
     uniforms.ice.value = wanted.ice;
     uniforms.scales.value = wanted.scales;
   }
-  const ease = (from: number, to: number, dt: number) => from + THREE.MathUtils.clamp(to - from, -dt * EASE, dt * EASE);
+  const ease = (from: number, to: number, dt: number, rate = EASE) =>
+    from + THREE.MathUtils.clamp(to - from, -dt * rate, dt * rate);
   let last = 0,
     dark = false;
   return {
@@ -63,7 +66,7 @@ export function createSkyMood(varied: boolean) {
         dark = !dark;
         change();
       }
-      cover = ease(cover, wanted.cover, dt);
+      cover = ease(cover, wanted.cover, dt, COVER_EASE);
       breeze = ease(breeze, wanted.breeze, dt);
       uniforms.blush.value = ease(uniforms.blush.value, wanted.blush, dt);
       uniforms.ice.value = ease(uniforms.ice.value, wanted.ice, dt);

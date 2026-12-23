@@ -13,7 +13,7 @@ const drawing = `
   uniform vec3 sunDir, slant;
   float cloudAt(vec3 d){
     float up=degrees(asin(clamp(d.y,0.,1.)));
-    return textureLod(clouds,vec2(atan(d.z,d.x)/6.2831853+.5,up/(up+45.)*1.5),0.).a;
+    return textureLod(clouds,vec2(atan(d.z,d.x)/6.2831853+.5,up/(up+60.)/.6),0.).a;
   }
   void main(){
     vec3 d=wayOf(at);

@@ -1,8 +1,8 @@
 # Vịnh Mây · Lộ trình
 
-**Đã xong:** đàn hải âu (16 con, 4 loại, bay lượn và hạ cánh mới), bộ đo hiệu năng, mặt tiền có hốc cửa và hai mức chi tiết, dáng nhà cân đối (lưới gần vuông, góc vát, mái chìa), ngày đêm tự chạy và thời tiết, bản đồ 24 × 24, mây khối và trời đêm mới (4.2), bảng vật liệu, tường và mái ngói mới (3.1, 3.2), nhiều kiểu cửa sổ và nóc tháp, đồ trang trí phố, đèn đêm theo giờ, nhiều loài cây và hoa.
+**Đã xong:** mốc đo và đợt tăng tốc đầu của giai đoạn 6, đàn hải âu (16 con, 4 loại, bay lượn và hạ cánh mới), bộ đo hiệu năng, mặt tiền có hốc cửa và hai mức chi tiết, dáng nhà cân đối (lưới gần vuông, góc vát, mái chìa), ngày đêm tự chạy và thời tiết, bản đồ 24 × 24, mây khối và trời đêm mới (4.2), bảng vật liệu, tường và mái ngói mới (3.1, 3.2), nhiều kiểu cửa sổ và nóc tháp, đồ trang trí phố, đèn đêm theo giờ, nhiều loài cây và hoa.
 
-**Tiếp theo:** giai đoạn 6 (tăng tốc, giữ nguyên hình), rồi 3.3, 4.1, 4.3, 4.6 và 4.7. Con số trong các mục dưới là đề xuất để thử, trừ chỗ ghi là đã đo. Các file ghi "mới" chưa tồn tại.
+**Tiếp theo:** giai đoạn 7 (đoàn tàu trên biển), rồi 6.7, 3.3, 4.1, 4.3, 4.6 và 4.7. Con số trong các mục dưới là đề xuất để thử, trừ chỗ ghi là đã đo. Các file ghi "mới" chưa tồn tại.
 
 Nguyên tắc chung:
 
@@ -33,7 +33,7 @@ Nguyên tắc chung:
 
 ## Giai đoạn 5 · Giao diện
 
-- [ ] **5.1 Chế độ.** Gom việc chuyển giữa xây, khám phá, ngắm chim và chụp ảnh về một nơi. Esc mỗi lần chỉ đóng một lớp. Bấm nút không được xuyên xuống cảnh. Ẩn giao diện thì không xây nhầm.
+- [ ] **5.1 Chế độ.** Gom việc chuyển giữa xây, khám phá và chụp ảnh về một nơi. Esc mỗi lần chỉ đóng một lớp. Bấm nút không được xuyên xuống cảnh. Ẩn giao diện thì không xây nhầm.
 - [ ] **5.2 Bố cục.** Tách CSS từ [index.html](../index.html) sang `src/ui/ui.css` mới. Gộp giờ trong ngày, chuyển động, âm thanh và chất lượng vào nhóm cài đặt.
 - [ ] **5.3 Cảm ứng.** Vùng chạm tối thiểu 44 × 44 px. Màn hẹp thu bảng màu về màu đang chọn. Chừa chỗ cho tai thỏ và thanh hệ thống.
 - [ ] **5.4 Hướng dẫn và trợ năng.** Gợi ý theo công cụ đang dùng, khác nhau cho chuột và cảm ứng. Dùng được bằng bàn phím, không chỉ dựa vào màu để báo trạng thái.
@@ -51,21 +51,58 @@ Nguyên tắc chung:
 | Tam giác, cả cảnh chính và gương | 0,2 triệu | 6,2 triệu |
 | Lượt vẽ | 118 | 3.190 |
 
-JavaScript chủ yếu ngồi chờ card đồ hoạ. Vì vậy **không chuyển sang Rust**: WebAssembly chỉ tăng tốc được phần logic, chưa tới 1 ms mỗi khung, mà dự án phải nuôi hai ngôn ngữ. Chỉ xét lại nếu xong 6.5 mà dựng nhà vẫn chậm.
+JavaScript chủ yếu ngồi chờ card đồ hoạ. Vì vậy **không chuyển sang Rust**: WebAssembly chỉ tăng tốc được phần logic, chưa tới 1 ms mỗi khung, mà dự án phải nuôi hai ngôn ngữ. Chỉ xét lại nếu xong 6.6 mà dựng nhà vẫn chậm.
 
-- [ ] **6.1 Gộp nhà theo khu.** Ghép hình các ô cạnh nhau, giữ đủ chi tiết, để còn vài trăm lượt vẽ. Sửa một ô chỉ dựng lại khu chứa nó.
-- [ ] **6.2 Bỏ phần bị che khuất.** Vẽ từ gần ra xa, trời và biển sau cùng, để card đồ hoạ không tính màu cho điểm sẽ bị đè.
-- [ ] **6.3 Gương vẽ đúng phần cần.** Bỏ qua nhà có bóng không lọt vào mặt nước đang thấy. Bóng nào thấy được thì vẫn đủ chi tiết.
-- [ ] **6.4 Dùng chung mẫu.** Hoa, cây, cửa giống nhau chỉ lưu một bản hình học.
-- [ ] **6.5 Dựng nhà ở luồng phụ.** Dùng Web Worker, vẫn viết TypeScript. Mở bản đồ đầy nhà đang mất khoảng 1,3 giây (đã đo), đổi lưới từng mất 180–188 ms.
-- [ ] **6.6 Khử răng cưa.** So MSAA 2 mẫu hiện tại với nhiều mẫu hơn, và với tích luỹ 4–8 khung khi cảnh đứng yên. Bỏ cách nào để lại bóng ma sau cánh chim.
-- [ ] **6.7 Độ bền.** Chơi liên tục 10 phút trên điện thoại, kiểm tra bộ nhớ có trở về mức cũ.
+**Luật của giai đoạn này: không giảm đồ hoạ.** Không giảm chi tiết nhà, cây, hoa ở xa, không giảm chi tiết trong gương nước, không hạ độ phân giải, không bớt hiệu ứng. Chỉ bỏ việc máy làm thừa.
 
-**Nghiệm thu:** chụp trước và sau ở cùng góc rồi so từng điểm ảnh. Mục nào làm hình kém đi thì bỏ. Nếu xong hết mà vẫn chưa đạt mục tiêu dưới đây, đưa số đo để chủ dự án quyết định, không tự giảm hình.
+**Phần nào tốn nhất** (đo 23/12/2026, tắt tạm từng phần trong trình duyệt thử, bản đồ đầy nhà, gốc 21,8 ms mỗi khung):
+
+| Bỏ hẳn phần này | Còn lại |
+| --- | ---: |
+| Tô màu tường, mái, kính (tính vân ngói, phản chiếu trời) | 14,5 ms |
+| Tô màu biển | 18,4 ms |
+| Gương nước | 19,4 ms |
+| Khử răng cưa | 19,5 ms |
+| Viền và bóng khe | 19,6 ms |
+| Cây, hoa | 19,7 ms |
+
+Thu khung hình xuống 160 × 90 thì mỗi khung vẫn mất 9,6 ms (có bật bộ đo). Phần đó là JavaScript, lệnh vẽ và xử lý đỉnh, không phụ thuộc số điểm ảnh, nhưng 6.3, 6.4, 6.5 đều đã thử và không có lợi (xem dưới).
+
+| Bước | Việc làm | File chính | Rủi ro |
+| --- | --- | --- | --- |
+| 6.7 | Dùng tốc độ dư để làm đẹp hơn | `finish.ts` | Cần chủ dự án xem hình |
+
+- [x] **6.0 Tô tường nhanh hơn, cùng một màu.** Mỗi điểm ảnh đang cộng đủ 8 đèn đường, kể cả đèn tắt hoặc ở xa. Bỏ phép cộng đó (`thriftyLight.ts`):
+  - Cây, hoa: đã làm, hình trùng tuyệt đối, bớt khoảng 0,5 ms mỗi khung ở bản đồ đầy nhà.
+  - Nhà: bớt thêm khoảng 1,5 ms, nhưng làm tròn số khiến 1–2 điểm ảnh ở 2 trong 12 cảnh lệch 1/255. **Chủ dự án đã quyết không dùng**, hình phải trùng tuyệt đối.
+  - Đã thử, không có lợi rõ: bỏ tra bóng đổ ở mặt khuất nắng, bỏ phản chiếu trời trên kính, bỏ độ nghiêng của ngói.
+- [x] **6.3 Vẽ chung nhà và cây: đã thử, đã gỡ.** Lượt vẽ giảm từ 3.183 xuống 25, số tam giác giữ nguyên, nhưng mỗi khung ở bản đồ đầy nhà tăng từ 20 lên 42 ms (`BatchedMesh` cho cả nhà và cây), 28 ms khi tắt `WEBGL_multi_draw`, 27 ms khi chỉ gộp nhà và không tra ma trận từng đỉnh. Trên máy đo (Chrome, Metal) số lượt vẽ không phải chỗ nghẽn. Đừng thử lại nếu chưa có số đo cho thấy ngược lại trên máy khác.
+- [x] **6.4 Gương bỏ thứ không thể thấy: đã đếm thử, không làm.** Ở bản đồ đầy nhà chỉ bỏ được 0–2% số nhà khỏi gương, phố đông 1–14%: gần như góc nhìn nào cũng có nước ở đâu đó giữa bóng nhà và camera. Bỏ hẳn cả gương cũng chỉ bớt 2,4 ms.
+- [x] **6.5 Bỏ mặt khuất: đã thử, đã gỡ.** Soi từ 2.400 góc thì chỉ dưới 11% tam giác của nhà không bao giờ lộ ra. Không vẽ mặt sau của khối kín (hộp, thanh, ống) thì không thủng chỗ nào, nhưng chỉ bớt khoảng 0,5 ms mà vài trăm điểm ảnh ở viền lệch, nhiều nhất 41/255.
+- [x] **6.6 Hết khựng khi xây.** Mảnh nhà dựng thẳng bằng dãy số (`piece.ts`), không tạo đối tượng Three.js cho từng cái hộp; bờ biển chỉ tính lại khi đất đổi. Hình học trùng từng con số. Đo xen với bản cũ, trung vị:
+
+  | | Trước | Sau |
+  | --- | ---: | ---: |
+  | Thêm, dỡ một tầng, phố đông | 16 ms | 9 ms |
+  | Thêm, dỡ một tầng, bản đồ đầy nhà | 26 ms | 15 ms |
+  | Đổi lưới, phố đông | 221 ms | 142 ms |
+  | Đổi lưới, bản đồ đầy nhà | 1.079 ms | 696 ms |
+
+  Một lần xây đã gọn trong một khung hình (16,7 ms), nên chưa cần Web Worker. Chỉ còn đổi lưới và mở bản đồ rất đông là khựng; muốn hết hẳn mới phải làm Worker, đổi lại code phức tạp hơn nhiều.
+- [ ] **6.7 Dùng tốc độ dư.** So MSAA 2 mẫu hiện tại với 4 mẫu, và với tích luỹ nhiều khung khi đứng yên, để viền mịn hơn. Bỏ cách nào để lại bóng ma sau cánh chim. Tiếp theo là 3.3, 4.6 và 4.7.
+
+**Nghiệm thu mỗi bước, trước khi sang bước sau:**
+
+1. Ảnh trước và sau trùng nhau. Có điểm khác thì phải giải thích được từng chỗ, mắt thường nhìn ra thì bỏ cách làm đó.
+2. Đo ba lượt, cùng máy. Bước nào không nhanh hơn rõ rệt thì gỡ ra, không giữ code phức tạp vô ích.
+3. Xây, dỡ, hoàn tác, đổi lưới 100 lần, bộ nhớ trở về mức cũ.
+4. Sau 6.6, chơi 10 phút trên điện thoại thật.
+
+Nếu xong hết mà vẫn chưa đạt mục tiêu dưới đây, đưa số đo để chủ dự án quyết định, không tự giảm hình.
 
 | Thiết bị | Mục tiêu p95 |
 | --- | --- |
-| Máy tính 1920 × 1080, đang xoay hoặc theo chim | 16,7 ms |
+| Máy tính 1920 × 1080, đang xoay | 16,7 ms |
 | Điện thoại phổ thông, sau khi máy nóng | 33,3 ms |
 
 ## Mốc đo gần nhất
@@ -82,3 +119,38 @@ JavaScript chủ yếu ngồi chờ card đồ hoạ. Vì vậy **không chuyể
 | p95 thêm một tầng, phố đông | 24,1 ms |
 
 Máy đo: Apple M1 Pro, Chrome 159 headless, Ultra, cửa sổ 1280 × 720, bộ đệm 2560 × 1440. Chưa đo trên điện thoại hay màn hình Retina thật. Số liệu thô nằm trong `artifacts/after/` trên máy đã đo, không có trong git.
+
+## Giai đoạn 7 · Đoàn tàu trên biển
+
+Lấy không khí của cảnh đoàn tàu chạy trên nước trong *Spirited Away*: yên tĩnh, mênh mông, hơi buồn. Toa tàu, sân ga, nhân vật và âm thanh đều thiết kế riêng cho Vịnh Mây, không chép hình hay nhạc của phim.
+
+**Chuyến tàu.** Mỗi ngày trong game hai chuyến, cùng một chiều. Với ngày dài 10 phút, một giờ trong game là 25 giây, nên một chuyến khoảng 55 giây kéo dài hơn hai giờ trong game:
+
+- **Sáng:** hiện ra khoảng 6 giờ, dừng ở ga khoảng 7 giờ. Nắng thấp, tàu hiện dần ra từ lớp mờ sẵn có ở chân trời.
+- **Tối:** hiện ra khoảng 17 giờ 15, dừng ở ga khoảng 18 giờ 15, khuất hẳn khoảng 19 giờ 30. Tới trong ánh vàng cuối ngày, đi khi sao đầu tiên hiện ra.
+
+**Đường ray.** Nằm ngoài vùng xây, cách mép bản đồ khoảng 14 đơn vị, tính theo `MAP_SIZE` nên bản đồ nhỏ hơn thì ray cũng gần lại. Chạy ngang phía sau phố theo góc nhìn mặc định, rồi uốn nhẹ ra xa tới chân trời để có chiều sâu.
+
+**Những chỗ phải xử lý trước, thấy khi đọc code:**
+
+- Góc nhìn lúc mở game chúc xuống phố nên không thấy đường ray. Cần báo khi tàu tới và cho bấm để camera tự hạ xuống ngắm.
+- Mặt biển là lớp đặc, không nhìn xuyên được, và ở góc sát nước thì chỉ thấy phản chiếu. Phần ray chìm vẽ trong [waterShader.ts](../src/environment/waterShader.ts) và chỉ thấy khi nhìn từ trên xuống.
+- Ảnh soi bóng dưới nước chỉ làm mới khoảng 8 lần mỗi giây khi camera đứng yên. Lúc có tàu phải làm mới tối thiểu khoảng 30 lần, nếu không bóng tàu sẽ giật.
+- Bản đồ bóng đổ chỉ ôm vừa phố. Mở rộng ra tới ray sẽ làm bóng của nhà bị nhoè, nên bóng tàu trên nước phải tính riêng.
+- Sương của cảnh khác màu chân trời. Tàu ở xa cần tan vào đúng màu trời của `seaMist()`.
+- Camera có thể lùi ra ngoài đường ray. Toa nào quá gần camera thì mờ đi, để không đâm xuyên qua màn hình.
+
+| Bước | Việc làm | File chính |
+| --- | --- | --- |
+| 7.1 | **Dựng bố cục.** Đã dựng đường ray, tàu, giờ chạy, đang chờ chủ dự án duyệt cỡ, tốc độ và màu | `src/railway/` |
+| 7.2 | **Đường ray và sân ga.** Đã xong ray chìm và cột điện. Chủ dự án muốn biển trống khi không có tàu: cột và dây hiện từ hư không khi tàu tới, tan đi sau tàu. Còn bệ ga nhỏ giữa nước, cũng hiện và tan theo tàu: mái che, ghế, bảng tên, một ngọn đèn | `station.ts` |
+| 7.3 | **Đoàn tàu.** Đã xong ba toa kiểu cũ, mui hai tầng, nội thất, đèn và bóng hành khách. Còn toa lắc nhẹ khi chạy | `carriage.ts`, `railway.ts` |
+| 7.4 | **Nước.** Đã xong sóng chữ V, cánh nước ở mũi, giọt và bụi nước, vệt bọt sau đuôi. Còn vòng sóng lặng dần quanh ga | `waterShader.ts`, `passing.ts`, `splash.ts` |
+| 7.5 | **Ánh sáng.** Cửa sổ sáng dần theo giờ, vệt vàng kéo dài và lay động trên nước. Đèn pha xuyên sương, mưa. Nắng thấp loé trên thân tàu. Đèn ga bật trước khi tàu tới | `train.ts`, `waterShader.ts`, `station.ts` |
+| 7.6 | **Âm thanh và lời báo.** Tiếng còi xa, tiếng bánh qua mối nối, to nhỏ theo khoảng cách. Dòng báo "Tàu sắp tới", bấm để xem. Vài hợp âm piano tự soạn khi tàu vào ga | `src/ui/sound.ts`, `words.ts` |
+| 7.7 | **Sự sống.** Hải âu đậu trên cột điện, bay lên khi tàu tới. Thỉnh thoảng có một hành khách đứng chờ với chiếc ô, tàu đi thì ga vắng | [flock.ts](../src/birds/flock.ts), `station.ts` |
+| 7.8 | **Đi tàu.** Bấm vào tàu để ngồi bên cửa sổ, ngắm biển và phố trôi qua. Bấm Esc để xuống | `src/railway/ride.ts` |
+
+**Luật chung.** Không có tàu thì biển trống, không ray, cột hay dây. Tàu không làm đổi thời tiết, giờ hay bầu trời, chỉ chạy trong thời tiết đang có. Có cách gọi tàu ngay, dùng được cả khi đã cố định giờ. Ga không còn đứng sẵn nên cách gọi cần chọn lại. Tắt Chuyển động thì tàu đứng yên. Tàu không ghi vào mã phố. Toàn bộ đường tàu thêm tối đa khoảng 10 lượt vẽ. Không có tàu thì gần như không tốn thêm thời gian vẽ.
+
+**Nghiệm thu:** chụp chuyến sáng và tối ở góc sát nước, màn ngang và màn dọc, thêm mưa, sương và đêm Ngân Hà. Không có lúc tàu tự hiện hay tự biến mất. Bóng dưới nước khớp với tàu khi đang chạy. Phố và bóng của nhà không đổi. Đo trên bản đồ đầy nhà lúc tàu chạy, p95 không tăng quá 10%.

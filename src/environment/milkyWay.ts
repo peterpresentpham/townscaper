@@ -16,7 +16,7 @@ export const milkyWayGLSL = `
 
 /** Glowing star clouds with dark lanes of dust, drawn once. */
 export function drawMilkyWay(renderer: THREE.WebGLRenderer, noise: THREE.Texture) {
-  const target = new THREE.WebGLRenderTarget(4096, 1024, { depthBuffer: false, type: THREE.HalfFloatType });
+  const target = new THREE.WebGLRenderTarget(6144, 1408, { depthBuffer: false, type: THREE.HalfFloatType });
   target.texture.wrapS = THREE.RepeatWrapping;
   const material = new THREE.ShaderMaterial({
     depthTest: false,
@@ -40,27 +40,48 @@ export function drawMilkyWay(renderer: THREE.WebGLRenderer, noise: THREE.Texture
       void main(){
         float along=(at.x-.5)*360., side=(at.y*2.-1.)*${SIDE.toFixed(1)};
         vec3 g=vec3(cos(radians(side))*cos(radians(along)),cos(radians(side))*sin(radians(along)),sin(radians(side)));
-        float middle=exp(-pow(along/34.,2.)), near=exp(-pow(along/95.,2.));
-        float bend=side+7.*(cloudy(g*.8+.2)-.5);
-        float width=mix(3.6,5.2,near)+3.2*middle;
-        float band=exp(-pow(abs(bend)/width,1.55));
-        float heart=exp(-pow(along/10.,2.)-pow(side/4.8,2.));
-        float clumps=smoothstep(.30,.70,cloudy(g*3.1+.4));
-        float grain=.75+.5*soft(g*31.);
-        float glow=band*(.16+.84*near)*(.42+.80*clumps)*grain+.60*heart*(.7+.4*clumps);
+        // Everything is bent by slow swirls, so nothing runs straight.
+        vec3 w=g+.10*(vec3(cloudy(g*1.7),cloudy(g*1.7+.37),cloudy(g*1.7+.71))-.5);
+        // Brightest at the heart. It thins out upwards, and nothing is left of it high in the sky.
+        float heart=exp(-pow(along/17.,2.)), near=exp(-pow(along/40.,2.)), here=smoothstep(82.,22.,abs(along));
+        float bend=side+9.*(cloudy(g*1.1+.2)-.5);
+        float width=2.7+2.7*near+2.6*heart;
+        float band=exp(-pow(abs(bend)/width,1.7));
+        // Billowing star clouds with crisp edges.
+        float clumps=smoothstep(.34,.66,cloudy(w*2.6+.4)), crumbs=smoothstep(.26,.74,cloudy(w*5.5+.15));
+        float glow=band*(.10+.26*near+.24*heart)*(.30+.90*clumps*(.60+.50*crumbs));
+        // A ridge of light along the middle gives it body.
+        float ridge=exp(-pow(bend/(width*.55),2.));
+        glow+=ridge*(.10+.42*near+.62*heart)*pow(clumps,1.4)*(.35+.95*crumbs*crumbs);
+        glow+=.30*exp(-pow(along/11.,2.)-pow(bend/5.2,2.))*(.35+.9*crumbs);
 
-        // A dark river of dust splits the bright half, with fingers reaching out of it.
-        float path=bend-.5-1.5*sin(radians(along*4.+20.));
-        float river=exp(-pow(path/(1.3+1.3*cloudy(g*4.1)),2.))*smoothstep(150.,40.,abs(along-15.));
-        float fingers=smoothstep(.52,.86,threads(g*2.3+.15))*exp(-pow(path/5.,2.));
-        float dust=clamp(river*(.55+.9*cloudy(g*7.3+.6))+.8*fingers*near,0.,1.);
-        glow*=1.-.88*dust;
+        // A dark river of dust splits it, and frays into threads on both sides.
+        float path=bend+.4-1.8*sin(radians(along*5.+30.));
+        float river=exp(-pow(path/(1.1+2.2*cloudy(w*4.3)),2.));
+        float torn=smoothstep(.40,.62,cloudy(w*5.7+.6));
+        float fingers=smoothstep(.50,.84,threads(w*2.6+.15))*exp(-pow(path/6.5,2.));
+        float dust=clamp(river*(.35+.95*torn)+.85*fingers*(.4+.6*torn),0.,1.);
 
-        vec3 cool=vec3(.40,.56,1.12), warm=vec3(1.12,.80,.66);
-        vec3 col=glow*mix(cool,warm,clamp(.85*heart+.55*middle*band+.5*dust*near,0.,1.));
-        // A few rosy clouds of glowing gas beside the dust.
-        float gas=smoothstep(.62,.84,soft(g*5.7+.77))*band*near;
-        col+=gas*vec3(.30,.07,.20);
+        // Gold at the heart, rose further up, violet where it ends and along its edges.
+        vec3 gold=vec3(1.42,.70,.22), rose=vec3(1.08,.48,.70), violet=vec3(.70,.36,1.36);
+        float climb=abs(along)+14.*(cloudy(w*2.9+.9)-.5);
+        vec3 tone=mix(gold,rose,smoothstep(7.,24.,climb));
+        tone=mix(tone,violet,max(smoothstep(13.,34.,climb),.72*smoothstep(.45,1.25,abs(bend)/width)));
+        // Drifts of violet between the gold and the rose.
+        tone=mix(tone,violet*1.1,.60*smoothstep(.50,.68,soft(w*3.7+.55))*smoothstep(3.,16.,climb));
+        // The densest clouds are nearly white, the seams of the dust glow brown.
+        tone=mix(tone,mix(vec3(1.10,.86,.74),vec3(.98,.78,1.20),smoothstep(8.,26.,climb)),.34*clumps*crumbs);
+        tone=mix(tone,vec3(1.05,.46,.22),.55*smoothstep(.1,.5,dust)*smoothstep(1.,.5,dust));
+        vec3 col=glow*tone*(1.-.93*dust);
+        // Clouds of glowing gas beside the dust, from magenta to red.
+        float gas=smoothstep(.57,.76,soft(w*6.3+.77))*(.35+.8*crumbs);
+        col+=gas*exp(-pow(bend/6.,2.))*(near+.25)*(1.-.6*dust)*mix(mix(vec3(.62,.10,.30),vec3(.72,.12,.10),soft(g*3.+.2)),vec3(.46,.13,.62),.6*smoothstep(8.,30.,climb))*.8;
+        // One faint red cloud stands apart from the band.
+        vec2 off=vec2(along-13.,side-25.)/vec2(5.,4.2);
+        col+=vec3(.26,.050,.045)*exp(-dot(off,off))*smoothstep(.36,.62,cloudy(w*6.+.3))*.9;
+        col*=here;
+        // Soft light round the foot, as if the air itself glowed there.
+        col+=vec3(.150,.112,.050)*exp(-pow((along+8.)/20.,2.)-pow(side/17.,2.));
         col*=smoothstep(${SIDE.toFixed(1)},${(SIDE * 0.7).toFixed(1)},abs(side));
         gl_FragColor=vec4(col,1.);
       }`,

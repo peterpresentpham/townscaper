@@ -101,7 +101,7 @@ th,td{padding:9px 12px;text-align:right;border-bottom:1px solid #d8e0e0}th:first
 <h2>Thời gian và chi phí vẽ</h2>
 <p>${info}. ${full ? 'Trung vị của các lượt đo. Dấu ⚠ đánh dấu p95 tăng trên 10%.' : 'Điều kiện đo khác nhau. Bảng chỉ để tham khảo.'} Mỗi ô hiển thị trước → sau. Thời gian tính bằng ms.</p>
 <section><table><thead><tr><th>Cảnh</th><th>p50</th><th>p95</th><th>p99</th><th>Lượt vẽ chính</th><th>Tam giác chính</th><th>GPU chính p95</th><th>Gương</th><th>Bloom</th><th>Ghép ảnh</th></tr></thead><tbody>${rows}</tbody></table></section>
-<p>A · Cửa sổ &nbsp; B · Dãy nhà &nbsp; C · Trên biển &nbsp; D · Toàn vịnh &nbsp; E · Hải âu &nbsp; F · Phố đông</p>
+<p>A · Cửa sổ &nbsp; B · Dãy nhà &nbsp; C · Trên biển &nbsp; D · Toàn vịnh &nbsp; F · Phố đông</p>
 <h2>Thử xây, hoàn tác, làm lại, dỡ nhà và đổi lưới</h2>
 <section><table><thead><tr><th>Bản</th><th>Số vòng</th><th>Dựng ô p95</th><th>Đồng bộ p95</th><th>Đến khi gửi lệnh vẽ p95</th><th>Hình học cuối</th><th>Texture cuối</th></tr></thead>
 <tbody><tr><th>Trước</th>${edits[0]}</tr><tr><th>Sau</th>${edits[1]}</tr></tbody></table></section>

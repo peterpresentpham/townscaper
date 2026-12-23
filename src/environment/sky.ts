@@ -54,6 +54,7 @@ export function createSky(
       uniform float seconds, night, dusk, mist, rainbow, ice, scales, galaxy;
       uniform sampler2D raysBefore, raysAfter;
       uniform vec3 sunDir, moonDir;
+      uniform vec2 cloudGrain;
       uniform mat4 inverseProjection;
       ${horizonGLSL}
       ${cloudsGLSL}
@@ -62,8 +63,8 @@ export function createSky(
       ${airGLSL}
       // High ice clouds: long combed streaks far above the rest.
       float streaks(vec3 d, float h){
-        vec2 p=d.xz/(h+.11);
-        p=mat2(.86,.51,-.51,.86)*p+seconds*vec2(.0011,.0003);
+        vec2 p=d.xz/(h+.11)+seconds*vec2(.0056,.0018);
+        p=mat2(.86,.51,-.51,.86)*p;
         p+=.22*(texture(noise,vec3(p*.09,.1)).ra-.5);
         float comb=texture(noise,vec3(p*vec2(.055,.42),.35)).a*.6+texture(noise,vec3(p*vec2(.16,1.3),.6)).a*.4;
         float patch_=smoothstep(.47,.68,texture(noise,vec3(p*.05,.85)).a);
@@ -74,8 +75,8 @@ export function createSky(
       }
       // Small high clouds in rows, thickest in the middle of a patch and torn at its edge.
       vec2 scalesAt(vec3 d, float h){
-        vec2 p=d.xz/(h+.09);
-        p=mat2(.62,-.78,.78,.62)*p+seconds*vec2(.0016,.0007);
+        vec2 p=d.xz/(h+.09)+seconds*vec2(.0084,.0026);
+        p=mat2(.62,-.78,.78,.62)*p;
         float field=texture(noise,vec3(p*.045,.22)).a;
         p+=.35*(texture(noise,vec3(p*.12,.4)).ra-.5);
         float cell=texture(noise,vec3(p*vec2(.34,.20),.66)).r*.62+texture(noise,vec3(p*vec2(.62,.42),.18)).g*.38;
@@ -83,20 +84,37 @@ export function createSky(
         float body=smoothstep(.62-.22*there,.86-.22*there,cell)*there;
         return vec2(body,smoothstep(.5,.85,cell));
       }
+      // The clouds with their finest curls, cut at the place where the cloud really is. So they stay
+      // crisp at any zoom and travel along with it.
+      vec4 carved(vec3 d, vec3 light){
+        float far;
+        vec4 c=cloudsAt(d,3,far);
+        if(c.a<.004) return vec4(0.);
+        c.rgb/=c.a;
+        far=c.b*72.;
+        vec3 spot=vec3(d.x*far+cloudGrain.x,d.y*far+BEND*far*far,d.z*far+cloudGrain.y);
+        // Curls smaller than a pixel would only flicker.
+        float near=1.-smoothstep(9.,34.,far), nearer=1.-smoothstep(3.,14.,far);
+        float curl=texture(noise,spot/1.2).b, crumb=texture(noise,spot/.4).b;
+        float turned=curl-texture(noise,(spot+light*.035)/1.2).b, fine_=crumb-texture(noise,(spot+light*.012)/.4).b;
+        float bump=near*(curl-.45)*.75+nearer*(crumb-.45)*.4;
+        // Only the rim gives way, the middle of a cloud stays whole.
+        c.a=smoothstep(.10,.80,c.a+bump*4.*c.a*(1.-c.a));
+        c.r*=clamp(1.+near*turned*.3+nearer*fine_*.15,.6,1.4);
+        return c;
+      }
       void main(){
         vec3 d=normalize(sight);
         float h=max(0.,d.y);
         d=normalize(vec3(d.x,h,d.z));
         float fair=1.-overcast, sunFacing=dot(d,sunDir), lit=1.-night;
         vec3 horizon=seaMist(d,dusk,night);
-        vec3 air=mix(horizon,airAt(d,h),smoothstep(0.,.17,h));
+        // Without a moon the deep night reaches further down.
+        vec3 air=mix(horizon,airAt(d,h),mix(smoothstep(0.,.17,h),1.-exp(-h*17.),night*galaxy));
         air=mix(air,haze*(.8+.3*smoothstep(.12,.88,h)),.85*overcast*smoothstep(0.,.17,h));
 
-        // Pull the edges of the picture about, so clouds stay crisp at any zoom.
-        vec3 ripple=vec3(texture(noise,d*2.6+seconds*.0007).g,texture(noise,d*2.6+.37).g,texture(noise,d*2.6+.71).g)-.5;
-        vec3 finer=vec3(texture(noise,d*5.).b,texture(noise,d*5.+.37).b,texture(noise,d*5.+.71).b)-.5;
-        vec4 c=cloudsAt(normalize(d+(ripple*.009+finer*.0022)*smoothstep(0.,.1,h)));
-        float solid=smoothstep(.06,.88,c.a)*smoothstep(0.,.03,h);
+        vec4 c=carved(d,normalize(mix(sunDir,moonDir,night)));
+        float solid=c.a*smoothstep(0.,.03,h);
 
         vec3 col=air;
         float low=smoothstep(-.02,.03,d.y);
@@ -105,7 +123,8 @@ export function createSky(
         // The air itself glows round the sun, ever brighter towards it.
         col+=warm*lit*fair*low*(.02*pow(facing,4.)+.11*pow(facing,22.)+.42*pow(facing,150.));
         if(night>.001 && h>.004){
-          vec3 lights=galaxyAt(d)*smoothstep(.0,.13,h)+streakAt(d);
+          vec3 s=throughLens(d);
+          vec3 lights=galaxyAt(s)*smoothstep(.0,.20,s.y)+streakAt(d);
           col+=lights*night*fair;
           vec3 moon=moonAt(d,moonDir);
           col+=moon*night*(1.-.95*overcast)*low;
@@ -125,12 +144,12 @@ export function createSky(
 
         if(solid>.001){
           float toLight=mix(sunFacing,dot(d,moonDir),night);
-          vec3 cloud=cloudColour(c.rgb/max(c.a,.004),solid,toLight,horizon,dusk,night);
+          vec3 cloud=cloudColour(c.rgb,solid,toLight,horizon,dusk,night);
           col=mix(col,cloud,solid);
         }
         // Sunbeams. The first fan out from the sun through the gaps between clouds.
         vec2 spot=cloudSpot(d);
-vec3 rays=raysAt(spot);
+        vec3 rays=raysAt(spot);
         float up=smoothstep(-.12,.03,sunDir.y)*lit*fair*low;
         float fan=smoothstep(.25,1.,rays.r);
         col+=mix(vec3(1.,.88,.66),vec3(1.3,.55,.20),dusk)*up*fan*fan*mix(.20*pow(facing,9.),.42*pow(facing,6.),dusk);
@@ -180,7 +199,7 @@ vec3 rays=raysAt(spot);
     update(time: number, air: Air) {
       const { day, weather, haze } = air;
       mood.update(time, day.night);
-      nightSky.update(time, day.night);
+      nightSky.update(time, day.night, camera);
       clouds.update(time, air, nightSky.uniforms.galaxy.value);
       stars.update(renderer.getDrawingBufferSize(size).y);
       veil.value = (1 - weather.overcast) * (1 - weather.mist);

@@ -11,7 +11,6 @@ const [first, ...others] = Object.values(LANGUAGES);
 assert.deepEqual([...asked].sort(), Object.keys(first.page).sort());
 for (const words of others) {
   assert.equal(words.colours.length, first.colours.length);
-  assert.equal(words.birds.names.length, first.birds.names.length);
 }
 // TypeScript cannot see an empty or a forgotten translation.
 (function check(words) {

@@ -1,8 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#81bcc3" />
-  <path d="M0 47h64v3a14 14 0 0 1-14 14H14A14 14 0 0 1 0 50z" fill="#2f7f8c" />
-  <path d="M11 43h42v7H11z" fill="#b9664f" />
-  <path d="M16 27h32v16H16z" fill="#fff4db" />
-  <path d="M10 29 32 10l22 19z" fill="#d9483f" stroke="#d9483f" stroke-width="3" stroke-linejoin="round" />
-  <path d="M27 43v-7a5 5 0 0 1 10 0v7z" fill="#244960" />
+  <clipPath id="c"><rect width="64" height="64" rx="15" /></clipPath>
+  <g clip-path="url(#c)">
+    <path fill="#5cc3e8" d="M-20-20H84V84H-20z" />
+    <path fill="#fff3d9" d="M16 60V30l16-17 16 17v30z" />
+    <path fill="#efd3a8" d="M32 60V13l16 17v30z" />
+    <path fill="none" stroke="#ee6239" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="m13 32 19-20 19 20" />
+    <path fill="#1f3f5b" d="M26 60V44a6 6 0 0 1 12 0v16z" />
+    <path fill="#12809a" d="M-24 54q8-5 16 0t16 0 16 0 16 0 16 0 16 0 16 0v40H-24z" />
+  </g>
 </svg>

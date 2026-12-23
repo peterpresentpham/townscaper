@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { C } from './pieces';
-import { Surface } from '../render/surfaces';
-import { Kit, type Tint } from '../render/kit';
-import { shade } from './paint';
-import type { FaceLayout, Opening } from './facadeLayout';
 import { S } from '../core/grid';
+import { Kit, type Tint } from '../render/kit';
+import type { Piece } from '../render/piece';
+import { Surface } from '../render/surfaces';
+import type { FaceLayout, Opening } from './facadeLayout';
+import { shade } from './paint';
+import { C } from './pieces';
 
 // One contour for the wall cut, the reveal and every moulding. CCW in the wall plane.
 function contour(o: Opening, extra = 0) {
@@ -169,7 +170,7 @@ export function skirting(k: Kit, face: FaceLayout) {
 
 // Templates are independent of the grid. Each stamp is placed rigidly, in
 // the cell's existing solid batch. The key includes every dimension used above.
-const templates = new Map<string, THREE.BufferGeometry>();
+const templates = new Map<string, Piece>();
 export function insert(k: Kit, o: Opening, ratio: number) {
   const key = [o.door, o.shape, o.width, o.height, o.shutters, o.paint, ratio].join('/');
   let model = templates.get(key);

@@ -6,6 +6,7 @@ import { waterFragment, waterVertex } from './waterShader';
 import { createWaves } from './waves';
 import type { Air } from './lighting';
 import type { Town } from '../core/town';
+import { passing } from '../railway/passing';
 
 export const waterline = -1.4;
 /** Steepness of the waves on a still day, on a breezy one, and what a storm adds. */
@@ -35,6 +36,7 @@ export function createSea(
     moonDir: { value: new THREE.Vector3() },
     reflection: { value: target.texture },
     ...coast.uniforms,
+    ...passing,
     dusk: { value: 0 },
     sunSide: { value: new THREE.Vector3() },
     haze: { value: new THREE.Color() },
@@ -53,6 +55,10 @@ export function createSea(
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800).rotateX(-Math.PI / 2), material);
   mesh.receiveShadow = true;
   mesh.position.y = waterline;
+  // After the town, so no water is worked out where a house hides it.
+  mesh.renderOrder = 50;
+  // Along the waterline both lie at the same depth. The wall wins, as when it was drawn last.
+  material.depthFunc = THREE.LessDepth;
   scene.add(mesh);
   const last = new THREE.Matrix4(),
     dir = new THREE.Vector3();
@@ -118,5 +124,9 @@ export function createSea(
   function moorings(positions: THREE.Vector3[]) {
     uniforms.anchors.value.forEach((anchor, i) => anchor.set(positions[i]?.x ?? 500, positions[i]?.z ?? 500));
   }
-  return { draw, updateCoast, moorings };
+  /** The water mirrors the Milky Way, which belongs to the sky and is made after the sea. */
+  function mirrorNight({ milkyWay, starFrame, nightLens }: Record<string, THREE.IUniform>) {
+    Object.assign(material.uniforms, { milkyWay, starFrame, nightLens });
+  }
+  return { draw, updateCoast, moorings, mirrorNight };
 }

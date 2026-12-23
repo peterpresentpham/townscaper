@@ -105,7 +105,7 @@ async function clip(p, name, poses) {
       await open(p, 'B', grid);
       await shot('B-' + suffix);
     }
-    for (const key of ['flowers', 'tree', 'C', 'empty', 'towers', 'D', 'E', 'F']) {
+    for (const key of ['flowers', 'tree', 'C', 'empty', 'towers', 'D', 'F']) {
       const t = await open(p, key);
       if (key === 'flowers') await view(p, front(t, patch(118), 18, 5));
       if (key === 'tree') {
@@ -116,7 +116,6 @@ async function clip(p, name, poses) {
           [x, 1, z],
         ]);
       }
-      if (key === 'E') await p.keyboard.press('g');
       await shot(key);
       if (key === 'C' || key === 'D') {
         await p.keyboard.press('b');
@@ -129,19 +128,6 @@ async function clip(p, name, poses) {
           await open(p, key, true, '&' + time);
           await shot('D-' + time);
         }
-      }
-      if (key === 'E') {
-        await p.evaluate(() => {
-          document.getElementById('birdNext').click();
-          document.getElementById('birdNext').click();
-        });
-        await p.evaluate(async () => {
-          for (let i = 0; i < 12; i++) {
-            pho.bench.step();
-            await new Promise(requestAnimationFrame);
-          }
-        });
-        await shot('E-flight');
       }
     }
     await open(p, 'A');
@@ -158,22 +144,15 @@ async function clip(p, name, poses) {
     );
     console.log('Captured', Object.keys(manifest.scenes).length, 'views', output);
     const results = {};
-    for (const key of (process.env.SCENES || 'D,A,B,C,E,F').split(',')) {
+    for (const key of (process.env.SCENES || 'D,A,B,C,F').split(',')) {
       results[key] = [];
       for (let r = 0; r < runs; r++) {
         const t = await open(p, key);
         if (key === 'A') await view(p, front(t, patch(117), 25, 4.4));
         if (key === 'C') await p.keyboard.press('b');
-        if (key === 'E') {
-          await p.keyboard.press('g');
-          await p.evaluate(() => {
-            document.getElementById('birdNext').click();
-            document.getElementById('birdNext').click();
-          });
-        }
         await p.evaluate((k) => {
           document.getElementById('motion').click();
-          if (k !== 'E') pho.bench.spin(k === 'A' ? 0.09 : 0.315);
+          pho.bench.spin(k === 'A' ? 0.09 : 0.315);
         }, key);
         await p.waitForTimeout(warm);
         const initial = await state();

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { PerchPlace } from '../render/kit';
 import type { Skyline } from './skyline';
 
 const V = THREE.Vector3;
@@ -13,8 +12,6 @@ export interface Perch {
   spot: THREE.Vector3;
   /** Way to look once settled. Without it any direction will do. */
   facing?: number;
-  /** For the label in birdwatching mode. */
-  place: PerchPlace;
 }
 
 /** Picks the side to come in from: open, and not too far round for the bird. */

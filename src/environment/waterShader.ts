@@ -1,5 +1,8 @@
 import { FAR_FROM_SHORE } from './coast';
+import { milkyWayGLSL } from './milkyWay';
+import { nightLensGLSL } from './nightLens';
 import { skyInGLSL } from './skyColour';
+import { wakeGLSL } from '../railway/passing';
 import { WAVE_TILE } from './waves';
 
 export const waterVertex = `
@@ -27,7 +30,11 @@ export const waterFragment = `
   uniform vec2 anchors[3],fogRange;
   uniform sampler2D reflection,coast,waveMap;
   uniform sampler3D noise;
+  uniform mat3 starFrame;
   ${skyInGLSL}
+  ${nightLensGLSL}
+  ${milkyWayGLSL}
+  ${wakeGLSL}
   varying vec3 world;
   varying vec4 clip;
   vec2 scatter(vec2 cell){
@@ -77,14 +84,38 @@ export const waterFragment = `
     float gust=texture(noise,vec3(p/210.+vec2(.006,.003)*tide,.21)).a;
     float force=chop*mix(.55,1.45,smoothstep(.36,.66,gust))*(1.-.45*shelf);
     vec3 wave=wavesAt(p);
-    vec3 n=normalize(vec3(-wave.x*force,1.,-wave.y*force));
+    vec2 slope=wave.xy*force;
+    // The train parts the water. Everything here is measured along the line, \`u\` back from its nose.
+    vec2 away_, at=vec2(0.);
+    float wash=0., there=0.;
+    if(train.w>0.){
+      at=trackAt(p,away_);
+      float u=train.x-at.x, a=abs(at.y), long_=train.x-train.y;
+      there=presentAt(at.x,0.);
+      if(train.z>.004 && u>-3. && u<170. && a<64.){
+        float h=wakeAt(u,a,long_), e=.06+.004*away;
+        vec2 rise=vec2(wakeAt(u+e,a,long_)-h,wakeAt(u,a+e,long_)-h)/e;
+        vec2 onward=vec2(away_.y,-away_.x);
+        slope+=train.z*(rise.y*away_*sign(at.y)-rise.x*onward);
+        // Foam: on the ridges close to the train, beside the wheels, and in the lane it leaves behind.
+        float lane=exp(-max(0.,u-long_)/34.)*smoothstep(.0,2.,u);
+        wash=train.z*(1.5*exp(-max(0.,u)/13.)*smoothstep(.10,.30,h)
+          +lane*(1.-smoothstep(1.1,1.9+.035*max(0.,u),a))+.5*lane*exp(-pow((a-1.35-.03*u)/.45,2.)));
+      }
+    }
+    vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
 
     float straight=max(0.,dot(view,n));
     float fresnel=.03+.97*pow(1.-straight,5.);
     vec3 horizon=seaMist(-view,dusk,night);
     vec3 bounce=reflect(-view,n);
     bounce.y=max(.006,abs(bounce.y));
-    vec3 above=skyIn(normalize(bounce),horizon);
+    bounce=normalize(bounce);
+    vec3 above=skyIn(bounce,horizon);
+    if(galaxy>.01){
+      vec3 s=throughLens(bounce);
+      above+=milkyWayAt(s*starFrame)*smoothstep(0.,.3,s.y)*galaxy*night*fair*.42;
+    }
 
     // Clear turquoise over the shelf round the town, deep blue farther out.
     float deep=smoothstep(.15,.9,view.y);
@@ -94,6 +125,13 @@ export const waterFragment = `
     body=mix(body,body*vec3(1.25,.66,.80)+vec3(.050,.012,.045),dusk);
     body=mix(body,vec3(.006,.026,.055)+vec3(.004,.030,.040)*shelf,night);
     body=mix(body,haze*vec3(.22,.40,.42),.62*overcast);
+    // Rails lie a hand's breadth under water, bent by the waves above them.
+    if(there>.004 && abs(at.y)<4.){
+      vec2 bent=p-view.xz/max(view.y,.12)*.17+slope*.5, aside_;
+      vec4 rails=railsAt(trackAt(bent,aside_));
+      vec3 seen=mix(rails.yzw*mix(vec3(1.),vec3(1.05,.72,.86),dusk)*mix(1.,.10,night),body,.34);
+      body=mix(body,seen,rails.x*there*smoothstep(.04,.22,view.y)*(1.-smoothstep(70.,150.,away)));
+    }
     // Light shines through the crests.
     body*=1.+.13*wave.z*smoothstep(.02,.12,force);
     body+=vec3(.02,.16,.13)*max(0.,wave.z-.4)*force*3.*lit*fair;
@@ -130,6 +168,7 @@ export const waterFragment = `
     float caps=smoothstep(1.15,2.3,wave.z+1.2*(lumps-.5))*smoothstep(.10,.20,force);
     float foam=clamp(.90*edge+.50*roll*lace+.75*caps*(.3+.7*lace),0.,1.);
     foam*=1.-smoothstep(60.,150.,away);
+    foam=max(foam,min(1.,wash*(.25+1.1*lace))*(1.-smoothstep(110.,215.,length(p))));
     vec3 white=mix(mix(vec3(.80,.93,.92),vec3(1.05,.70,.62),dusk),vec3(.10,.15,.23),night);
     white=mix(white,haze*1.15,.7*overcast)*mix(.62,1.,sun);
     sea=mix(sea,white,foam);

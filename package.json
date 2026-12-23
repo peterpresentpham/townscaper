@@ -13,7 +13,7 @@
     "typescript",
     "vite"
   ],
-  "homepage": "https://townscaper-taupe.vercel.app/",
+  "homepage": "https://cloudbay.peter-present.xyz/",
   "bugs": {
     "url": "https://github.com/peterpresentpham/townscaper/issues"
   },
@@ -37,7 +37,7 @@
     "bench:serve": "vite preview --outDir artifacts/bench --host 127.0.0.1 --port 4173 --strictPort",
     "bench": "node tests/bench/perf.cjs",
     "bench:compare": "node tests/bench/compare.cjs",
-    "test": "node --experimental-strip-types tests/unit/town.mjs && node --experimental-strip-types tests/unit/supports.mjs && node --experimental-strip-types tests/unit/sky.mjs && node --experimental-strip-types tests/unit/language.mjs && node tests/unit/geometry.mjs",
+    "test": "node --experimental-strip-types tests/unit/town.mjs && node --experimental-strip-types tests/unit/supports.mjs && node --experimental-strip-types tests/unit/sky.mjs && node --experimental-strip-types tests/unit/railway.mjs && node --experimental-strip-types tests/unit/language.mjs && node tests/unit/geometry.mjs",
     "test:browser": "node tests/browser/visual.cjs && node tests/browser/macro.cjs && node tests/browser/plants.cjs && node tests/browser/sky.cjs && node tests/browser/navigation.cjs && node tests/browser/gulls.cjs && node tests/browser/facades.cjs"
   },
   "dependencies": {

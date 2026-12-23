@@ -1,10 +1,20 @@
 import { hash } from '../core/grid';
 import { Foliage, type Plant } from '../environment/garden';
 import { GLOW_SPAN } from './surfaceShader';
+import { pack } from './pack';
+import {
+  boxOutline,
+  flatNormals,
+  joinPieces,
+  outlineOf,
+  rodOutline,
+  transform,
+  type Outline,
+  type Piece,
+} from './piece';
 import { finishOf, Surface, surfaceMaterial, type Surroundings } from './surfaces';
 // Bộ gom hình: mọi mảnh ghép đẩy hình khối có màu đỉnh vào đây, cuối cùng gộp thành 2 mesh.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type Vec3 = [number, number, number];
 export type Tint = (c: THREE.Color, x: number, y: number, z: number) => void;
@@ -45,9 +55,18 @@ export function rng(a: number): () => number {
   };
 }
 const V = (a: Vec3) => new THREE.Vector3(...a);
+const isZero = (a: Vec3) => !a[0] && !a[1] && !a[2];
 
-/** What a resting bird sits on. */
-export type PerchPlace = 'onRoof' | 'onTerrace' | 'onLamp' | 'onMooring' | 'onRailing' | 'onWater';
+// Reading a colour from text is slow, and the town uses the same few hundred again and again.
+const read = new Map<string, THREE.Color>();
+function paint(color: string) {
+  let c = read.get(color);
+  if (!c) read.set(color, (c = new THREE.Color(color)));
+  return c;
+}
+const own = new THREE.Matrix4(),
+  base = new THREE.Color(),
+  dab = new THREE.Color();
 
 export class Kit {
   readonly r: () => number;
@@ -55,11 +74,11 @@ export class Kit {
   /** Tops of the chimneys that smoke. */
   readonly chimneys: THREE.Vector3[] = [];
   /** Tops where a bird can stand, each with the way it looks out. */
-  readonly perches: { spot: THREE.Vector3; facing: number; place: PerchPlace }[] = [];
+  readonly perches: { spot: THREE.Vector3; facing: number }[] = [];
   private readonly plants: Foliage[] = [];
-  private readonly solid: THREE.BufferGeometry[] = [];
-  private readonly glow: THREE.BufferGeometry[] = [];
-  private readonly water: THREE.BufferGeometry[] = [];
+  private readonly solid: Piece[] = [];
+  private readonly glow: Piece[] = [];
+  private readonly water: Piece[] = [];
   private m = new THREE.Matrix4();
 
   constructor(
@@ -91,8 +110,12 @@ export class Kit {
     this.m = m;
     this.warp = warp;
   }
-  add(
-    geo: THREE.BufferGeometry,
+  add(geo: THREE.BufferGeometry, color: string, options?: AddOptions): void {
+    this.put(outlineOf(geo), color, options);
+  }
+  /** Paints and places a shape. Takes over its corners. */
+  private put(
+    { position: at, uv }: Outline,
     color: string,
     {
       p = [0, 0, 0],
@@ -108,66 +131,70 @@ export class Kit {
     }: AddOptions = {},
   ): void {
     const surface = finishOf(color, wanted);
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    if (!g.hasAttribute('uv'))
-      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    const base = new THREE.Color(color).multiplyScalar(1 + (this.r() - 0.5) * 2 * jitter);
-    const pos = g.attributes.position,
-      col = new Float32Array(pos.count * 3),
-      c = new THREE.Color();
-    for (let i = 0; i < pos.count; i++) {
-      c.copy(base);
-      if (tint) tint(c, pos.getX(i), pos.getY(i), pos.getZ(i));
-      c.toArray(col, i * 3);
+    base.copy(paint(color)).multiplyScalar(1 + (this.r() - 0.5) * 2 * jitter);
+    const col = new Float32Array(at.length);
+    for (let i = 0; i < col.length; i += 3) {
+      dab.copy(base);
+      tint?.(dab, at[i], at[i + 1], at[i + 2]);
+      col[i] = dab.r;
+      col[i + 1] = dab.g;
+      col[i + 2] = dab.b;
     }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.applyMatrix4(
-      matrix ?? new THREE.Matrix4().compose(V(p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), V(s)),
-    );
-    g.applyMatrix4(this.m);
-    const pattern = new Float32Array(pos.count * 3);
+    if (matrix) own.copy(matrix);
+    else if (isZero(r)) own.makeScale(...s).setPosition(...p);
+    else own.compose(V(p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), V(s));
+    transform(at, own);
+    transform(at, this.m);
+    const pattern = this.patternOf(at, uv, surface, courses);
+    (water ? this.water : glow ? this.glow : this.solid).push(this.finish(at, col, pattern));
+  }
+
+  /** Two numbers that place a corner in the pattern of its surface, and the surface itself. */
+  private patternOf(at: Float32Array, uv: Outline['uv'], surface: Surface, courses?: Vec3) {
+    const pattern = new Float32Array(at.length);
+    if (surface === Surface.Plain) return pattern;
     if (surface === Surface.Glass || surface === Surface.LitGlass || surface === Surface.Cloth) {
-      const uv = g.attributes.uv;
-      for (let i = 0; i < pos.count; i++) pattern.set([uv.getX(i), uv.getY(i), surface], i * 3);
-    } else if (surface !== Surface.Plain) {
-      // Normalize courses per roof, including the sloped halves at junctions.
-      let eave = Infinity,
-        ridge = -Infinity;
-      if (courses) {
-        eave = courses[0] + this.m.elements[13];
-        ridge = courses[1] + this.m.elements[13];
-      } else if (surface === Surface.Tile) {
-        for (let i = 0; i < pos.count; i++) {
-          eave = Math.min(eave, pos.getY(i));
-          ridge = Math.max(ridge, pos.getY(i));
-        }
+      for (let i = 0; i < at.length; i += 3) {
+        pattern[i] = uv?.[(2 * i) / 3] ?? 0;
+        pattern[i + 1] = uv?.[(2 * i) / 3 + 1] ?? 0;
+        pattern[i + 2] = surface;
       }
-      const a = new THREE.Vector3(),
-        b = a.clone(),
-        n = a.clone();
-      for (let j = 0; j < pos.count; j += 3) {
-        a.fromBufferAttribute(pos, j);
-        b.fromBufferAttribute(pos, j + 1).sub(a);
-        n.fromBufferAttribute(pos, j + 2)
-          .sub(a)
-          .cross(b);
-        const alongX = Math.abs(n.z) > Math.abs(n.x);
-        for (let v = j; v < j + 3; v++) {
-          const x = pos.getX(v),
-            z = pos.getZ(v);
-          let u = alongX || surface === Surface.Paving ? x : z;
-          let height = surface === Surface.Paving ? z : pos.getY(v);
-          if (surface === Surface.Tile)
-            height = ((courses?.[2] ?? 6) * (height - eave)) / Math.max(0.001, ridge - eave);
-          // Offset by whole tile widths to vary pigments without moving seams.
-          if (surface === Surface.Tile || surface === Surface.Lime) u += (this.seed % 47) * 3.2;
-          pattern.set([u, height, surface], v * 3);
-        }
+      return pattern;
+    }
+    // Normalize courses per roof, including the sloped halves at junctions.
+    let eave = Infinity,
+      ridge = -Infinity;
+    if (courses) {
+      eave = courses[0] + this.m.elements[13];
+      ridge = courses[1] + this.m.elements[13];
+    } else if (surface === Surface.Tile) {
+      for (let i = 1; i < at.length; i += 3) {
+        eave = Math.min(eave, at[i]);
+        ridge = Math.max(ridge, at[i]);
       }
     }
-    g.setAttribute('pattern', new THREE.BufferAttribute(pattern, 3));
-    this.finishGeometry(g);
-    (water ? this.water : glow ? this.glow : this.solid).push(g);
+    const paving = surface === Surface.Paving,
+      tile = surface === Surface.Tile;
+    // Offset by whole tile widths to vary pigments without moving seams.
+    const shift = tile || surface === Surface.Lime ? (this.seed % 47) * 3.2 : 0;
+    for (let j = 0; j < at.length; j += 9) {
+      // Which way the triangle faces: the cross product of two of its sides.
+      const bx = at[j + 3] - at[j],
+        by = at[j + 4] - at[j + 1],
+        bz = at[j + 5] - at[j + 2],
+        cx = at[j + 6] - at[j],
+        cy = at[j + 7] - at[j + 1],
+        cz = at[j + 8] - at[j + 2];
+      const alongX = paving || Math.abs(cx * by - cy * bx) > Math.abs(cy * bz - cz * by);
+      for (let v = j; v < j + 9; v += 3) {
+        let height = paving ? at[v + 2] : at[v + 1];
+        if (tile) height = ((courses?.[2] ?? 6) * (height - eave)) / Math.max(0.001, ridge - eave);
+        pattern[v] = (alongX ? at[v] : at[v + 2]) + shift;
+        pattern[v + 1] = height;
+        pattern[v + 2] = surface;
+      }
+    }
+    return pattern;
   }
 
   // Cache only rigid parts with local UVs (plain trim and glass). Wall and roof
@@ -175,29 +202,29 @@ export class Kit {
   static template(draw: (kit: Kit) => void) {
     const kit = new Kit(73);
     draw(kit);
-    return mergeGeometries(kit.solid);
+    return joinPieces(kit.solid);
   }
   /** `glow`, from 0 to 1, gives the lit panes their own hour and colour. */
-  stamp(template: THREE.BufferGeometry, glow = 0) {
-    const g = template.clone().applyMatrix4(this.m);
-    const pattern = g.attributes.pattern;
-    for (let i = 0; i < pattern.count; i++)
-      if (pattern.getZ(i) === Surface.LitGlass) pattern.setZ(i, Surface.LitGlass + GLOW_SPAN * glow);
-    this.finishGeometry(g);
-    this.solid.push(g);
+  stamp(template: Piece, glow = 0) {
+    const at = template.position.slice(),
+      pattern = template.pattern.slice();
+    transform(at, this.m);
+    for (let i = 2; i < pattern.length; i += 3)
+      if (pattern[i] === Surface.LitGlass) pattern[i] = Surface.LitGlass + GLOW_SPAN * glow;
+    this.solid.push(this.finish(at, template.color, pattern));
   }
-  private finishGeometry(g: THREE.BufferGeometry) {
-    const pos = g.attributes.position;
+  /** Bends the corners to the grid and finds out which way each triangle faces. */
+  private finish(at: Float32Array, color: Float32Array, pattern: Float32Array): Piece {
     if (this.warp)
-      for (let i = 0; i < pos.count; i++) {
-        const [x, z] = this.warp(pos.getX(i), pos.getZ(i));
-        pos.setX(i, x);
-        pos.setZ(i, z);
+      for (let i = 0; i < at.length; i += 3) {
+        const [x, z] = this.warp(at[i], at[i + 2]);
+        at[i] = x;
+        at[i + 2] = z;
       }
-    g.computeVertexNormals();
+    return { position: at, normal: flatNormals(at), color, pattern };
   }
   box(w: number, h: number, d: number, p: Vec3, color: string, o: AddOptions = {}): void {
-    this.add(new THREE.BoxGeometry(w, h, d), color, { p, ...o });
+    this.put(boxOutline(w, h, d), color, { p, ...o });
   }
   // Eight-sided cross-section along X for stone sills, eaves and handrails.
   beam(w: number, h: number, d: number, p: Vec3, color: string, bevel: number): void {
@@ -233,7 +260,7 @@ export class Kit {
       d = B.clone().sub(A),
       len = d.length();
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    this.add(new THREE.CylinderGeometry(rad, rad, len, 6), color, {
+    this.put(rodOutline(rad, len), color, {
       ...o,
       matrix: new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)),
     });
@@ -247,10 +274,10 @@ export class Kit {
     this.lamps.push(this.spot(p));
   }
   /** A resting place for birds that looks out along +z. */
-  perch([x, y, z]: Vec3, place: PerchPlace): void {
+  perch([x, y, z]: Vec3): void {
     const spot = this.spot([x, y, z]),
       out = this.spot([x, y, z + 0.2]).sub(spot);
-    this.perches.push({ spot, facing: Math.atan2(out.x, out.z), place });
+    this.perches.push({ spot, facing: Math.atan2(out.x, out.z) });
   }
   chimney(p: Vec3): void {
     this.chimneys.push(this.spot(p));
@@ -275,7 +302,7 @@ export class Kit {
     const group = new THREE.Group();
     for (const key of ['solid', 'glow', 'water'] as const) {
       if (!this[key].length) continue;
-      const mesh = new THREE.Mesh(mergeGeometries(this[key]), mats[key]);
+      const mesh = new THREE.Mesh(pack(this[key]), mats[key]);
       mesh.castShadow = key === 'solid';
       mesh.receiveShadow = key !== 'glow';
       group.add(mesh);

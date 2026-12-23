@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { BirdStatus } from '../ui/words';
 import type { GlidePath, Perch } from './landing';
 import { newPose, type Pose } from './gull';
 
@@ -35,7 +34,6 @@ export interface Bird {
   gaze: { yaw: number; pitch: number; time: number };
   asleep: number;
   pose: Pose;
-  status: BirdStatus;
 }
 
 /** Which kind each of them is, as an index into `LOOKS`. */
@@ -65,6 +63,5 @@ export const newBird = (i: number, sizes: number[]): Bird => ({
   gaze: { yaw: 0, pitch: 0, time: 0 },
   asleep: 0,
   pose: newPose(),
-  status: 'gliding',
 });
 export const resting = (b: Bird) => b.mode === 'perched' || b.mode === 'afloat';
