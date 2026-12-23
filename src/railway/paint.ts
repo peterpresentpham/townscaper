@@ -3,6 +3,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skyInGLSL } from '../environment/skyColour';
 import { surfaceMaterial, type Surroundings } from '../render/surfaces';
 import { passing, presenceGLSL } from './passing';
+import { STATION_X } from './track';
 
 /** Where things on the line start to pale, and where nothing is left of them, from the middle of the map. */
 export const HAZE = { from: 95, to: 215 };
@@ -38,17 +39,18 @@ const finish = `
 /**
  * The surface of the town, but it melts into the same colour as the far sea and the sky behind it.
  * The usual fog has a colour of its own, which would leave the train as a grey shape on the horizon.
- * With `fleeting` it is there only around the train, coming out of thin air and going back into it.
+ * What is `fleeting` comes out of thin air and goes back into it: the line and its station are
+ * only there around the train.
  */
-export function railwayPaint(around: Surroundings, town: THREE.Material, fleeting = false) {
+export function railwayPaint(around: Surroundings, town: THREE.Material, fleeting?: 'line' | 'station') {
   const paint = surfaceMaterial(around),
     dress = paint.onBeforeCompile;
   // Lamplight and wind are the same as in town.
   Object.assign(paint.userData, town.userData);
   paint.flatShading = false;
-  paint.transparent = fleeting;
+  paint.transparent = !!fleeting;
   if (fleeting) {
-    paint.defines = { ...paint.defines, FLEETING: '' };
+    paint.defines = { ...paint.defines, FLEETING: '', ...(fleeting === 'station' && { STATION: '' }) };
     // Leaves in the picture how much of it is there, so that its outlines come and go with it.
     paint.blending = THREE.CustomBlending;
     paint.blendSrcAlpha = THREE.OneFactor;
@@ -67,7 +69,13 @@ export function railwayPaint(around: Surroundings, town: THREE.Material, fleetin
           '#include <fog_fragment>',
           `#ifdef FLEETING
           // Rises from the water, and shines a little while it is not yet quite there.
-          float there=presentAt(detail.x,2.6*(spot.y+1.4));
+          // The poles carry their way along the line. The station needs that number for its stones and tiles.
+          #ifdef STATION
+            float along=${STATION_X.toFixed(1)}-spot.x;
+          #else
+            float along=detail.x;
+          #endif
+          float there=presentAt(along,2.6*(spot.y+1.4));
           if(there<.004) discard;
           gl_FragColor.rgb+=mix(vec3(1.,.86,.62),vec3(.42,.55,.95),night)*there*(1.-there)*(1.6-night);
           gl_FragColor.a=there;

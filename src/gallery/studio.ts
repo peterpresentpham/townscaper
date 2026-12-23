@@ -91,6 +91,8 @@ export function createStudio(holder: HTMLElement) {
     time = 0,
     /** Keeps the train where it is, for a close look. */
     held = true,
+    /** Lets the train drive off, as somebody on the shore would see it. */
+    ashore = false,
     showing = true;
   const trainAt = new THREE.Vector3(),
     moved = new THREE.Vector3(),
@@ -136,7 +138,7 @@ export function createStudio(holder: HTMLElement) {
     const { x, z } = spotAt(placeAt(railway.timetable.trip ?? 0));
     return to.set(x, 0, z);
   }
-  function setTrip(trip: number, follow = true) {
+  function setTrip(trip: number, follow = !ashore) {
     railway.timetable.set(trip);
     whereIsTrain(moved).sub(trainAt);
     if (follow) for (const v of [controls.target, camera.position]) v.add(moved);
@@ -178,6 +180,7 @@ export function createStudio(holder: HTMLElement) {
     placeLamps();
   }
   function focus(spot: Spot) {
+    ashore = !!spot.fixed;
     if (spot.trip !== undefined) setTrip(spot.trip, false);
     if (spot.look) {
       setWeather(spot.look.weather);

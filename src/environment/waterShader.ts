@@ -28,7 +28,7 @@ export const waterFragment = `
   #include <shadowmask_pars_fragment>
   uniform float tide,rain,fogged,chop,coastExtent;
   uniform vec2 anchors[3],fogRange;
-  uniform sampler2D reflection,coast,waveMap;
+  uniform sampler2D reflection,coast,waveMap,skyMirror;
   uniform sampler3D noise;
   uniform mat3 starFrame;
   ${skyInGLSL}
@@ -112,7 +112,7 @@ export const waterFragment = `
     vec3 bounce=reflect(-view,n);
     bounce.y=max(.006,abs(bounce.y));
     bounce=normalize(bounce);
-    vec3 above=skyIn(bounce,horizon);
+    vec3 above=textureLod(skyMirror,cloudSpot(bounce),0.).rgb;
     if(galaxy>.01){
       vec3 s=throughLens(bounce);
       above+=milkyWayAt(s*starFrame)*smoothstep(0.,.3,s.y)*galaxy*night*fair*.42;
@@ -138,8 +138,13 @@ export const waterFragment = `
     body+=vec3(.02,.16,.13)*max(0.,wave.z-.4)*force*3.*lit*fair;
     body*=mix(vec3(.50,.60,.70),vec3(1.),sun);
     // Sunlight drawn into a bright net on the sand.
-    float net=abs(texture2D(waveMap,p/7.1+.13).z+.8*texture2D(waveMap,p.yx/9.7-.29).z);
-    body+=vec3(.20,.36,.27)*shelf*shelf*pow(1.-min(1.,net),5.)*sun*lit*fair*(1.-.6*dusk);
+    // Inside a branch the card cannot tell how far apart pixels are, so it is worked out before.
+    vec2 dx=dFdx(p), dy=dFdy(p);
+    if(shelf>.004 && lit*fair*sun>0.){
+      float net=abs(textureGrad(waveMap,p/7.1+.13,dx/7.1,dy/7.1).z
+        +.8*textureGrad(waveMap,p.yx/9.7-.29,dx.yx/9.7,dy.yx/9.7).z);
+      body+=vec3(.20,.36,.27)*shelf*shelf*pow(1.-min(1.,net),5.)*sun*lit*fair*(1.-.6*dusk);
+    }
 
     vec3 sea=mix(body,above,fresnel+.10*(1.-fresnel));
 
@@ -155,12 +160,21 @@ export const waterFragment = `
 
     float rough=.055+.5*force+.10*smoothstep(20.,160.,away);
     vec3 warm=mix(vec3(1.,.90,.72),vec3(1.5,.60,.20),dusk);
-    vec3 spark=normalize(n+vec3(texture2D(waveMap,p/3.7).x,0.,texture2D(waveMap,p/3.1+.5).y)*force*.8);
-    sea+=warm*min(5.,glints(spark,view,sunDir,rough))*(.05+fresnel)*lit*fair*sun*mix(.8,.62,dusk);
-    sea+=vec3(.55,.68,.95)*min(3.,glints(spark,view,moonDir,rough*.8))*(.04+.6*fresnel)*night*fair*.34;
+    // Under a closed sky nothing glitters.
+    if(fair>.001){
+      vec2 tiny=vec2(textureGrad(waveMap,p/3.7,dx/3.7,dy/3.7).x,textureGrad(waveMap,p/3.1+.5,dx/3.1,dy/3.1).y);
+      vec3 spark=normalize(n+vec3(tiny.x,0.,tiny.y)*force*.8);
+      if(lit*sun>0.) sea+=warm*min(5.,glints(spark,view,sunDir,rough))*(.05+fresnel)*lit*fair*sun*mix(.8,.62,dusk);
+      if(night>0.) sea+=vec3(.55,.68,.95)*min(3.,glints(spark,view,moonDir,rough*.8))*(.04+.6*fresnel)*night*fair*.34;
+    }
 
     // Foam: a lace along the walls, thin lines rolling in, and white caps when it blows.
-    float lumps=texture(noise,vec3(p/5.3,tide*.011)).g, crumbs=texture(noise,vec3(p/2.1,tide*.017+.4)).b;
+    // Out in calm water there is none of it.
+    float lumps=.5, crumbs=.5;
+    if(offshore<8. || near.g<1. || force>.10 || wash>0.){
+      lumps=texture(noise,vec3(p/5.3,tide*.011)).g;
+      crumbs=texture(noise,vec3(p/2.1,tide*.017+.4)).b;
+    }
     float lace=1.-smoothstep(.30,.56,.55*lumps+.45*crumbs);
     float lap=.16*sin(tide*1.1+gust*60.+p.x*.5)+.14*wave.z;
     float edge=(1.-smoothstep(.30,1.05,offshore+lap+.9*(lumps-.5)))*(.22+.78*lace);

@@ -11,6 +11,13 @@ export const passing = { train: { value: new THREE.Vector4() } };
 const AHEAD = [42, 88],
   BEHIND = [22, 62];
 
+/** How much of a thing on the line is there, from 0 to 1. The same as `presentAt` in the shaders. */
+export function presence(s: number) {
+  const [nose, tail, , on] = passing.train.value.toArray(),
+    { smoothstep } = THREE.MathUtils;
+  return on * (1 - smoothstep(s - nose, AHEAD[0], AHEAD[1])) * (1 - smoothstep(tail - s, BEHIND[0], BEHIND[1]));
+}
+
 const num = (n: number) => (n < 0 ? `(${n.toFixed(3)})` : n.toFixed(3));
 
 /** Needs a float `s`, the way along the line. `late` holds back what should appear last. */

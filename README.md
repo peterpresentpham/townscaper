@@ -22,7 +22,7 @@ Vịnh Mây ("Cloud Bay") is inspired by [Townscaper](https://oskarstalberg.com/
 - Solid drifting clouds catch the light, let sunbeams through and mirror in the sea. Nights bring stars, shooting stars and, now and then, the Milky Way.
 - A full day passes every ten minutes, with moving shadows, sunrise, sunset and moonlight.
 - Changing weather: clear skies, clouds, rain, thunderstorms, fog and snow that settles on the roofs.
-- A free camera and a sea-level view. Seagulls fly round the town, and a train crosses the sea twice a day.
+- A free camera and a sea-level view. Seagulls fly round the town, and twice a day a train crosses the sea and calls at a small station that fades in and out with it.
 - A soundscape made in code: waves, wind, rain, thunder, gulls, the passing train and quiet piano music.
 - Available in English and Vietnamese, with a switch in the Options menu.
 - Towns are saved in your browser. Copy the link to share the whole town.

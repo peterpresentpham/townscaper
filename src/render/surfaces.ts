@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { surfaceFragment, surfaceVertex } from './surfaceShader';
+import { thriftyLight } from './thriftyLight';
 
 export enum Surface {
   Plain,
@@ -74,7 +75,7 @@ export function surfaceMaterial(around?: Surroundings) {
       awake: solid.userData.awake,
     });
     shader.vertexShader = surfaceVertex(shader.vertexShader);
-    shader.fragmentShader = surfaceFragment(shader.fragmentShader);
+    shader.fragmentShader = surfaceFragment(thriftyLight(shader.fragmentShader));
     weathered(shader, '(1.-step(5.5,detail.z)*step(detail.z,7.5))*(1.-step(.1,detail.z)*step(detail.z,.5))');
   };
   return solid;

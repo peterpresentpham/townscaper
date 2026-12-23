@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Clouds } from './clouds';
 import { createCoast } from './coast';
+import { createSkyMirror } from './skyMirror';
 import type { SkyMood } from './skyMood';
 import { waterFragment, waterVertex } from './waterShader';
 import { createWaves } from './waves';
@@ -47,9 +48,14 @@ export function createSea(
     fogged: { value: 0 },
     fogRange: { value: new THREE.Vector2(1, 2) },
   };
+  const skyMirror = createSkyMirror(renderer, uniforms);
   const material = new THREE.ShaderMaterial({
     lights: true,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...uniforms },
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
+      ...uniforms,
+      skyMirror: { value: skyMirror.texture },
+    },
     vertexShader: waterVertex,
     fragmentShader: waterFragment,
   });
@@ -88,6 +94,7 @@ export function createSea(
     uniforms.rain.value = weather.rain;
     uniforms.fogged.value = weather.mist;
     uniforms.fogRange.value.set(fog.near, fog.far);
+    skyMirror.update(now);
     camera.updateMatrixWorld();
     if (
       !dirty &&

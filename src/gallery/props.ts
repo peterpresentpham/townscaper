@@ -100,6 +100,7 @@ export function train(): Board {
       { name: 'Toa giữa', at: car(0), size: 9, trip: 0 },
       { name: 'Toa cuối', at: car(1), size: 9, trip: 0 },
       { name: 'Hành khách bóng mờ', at: [STATION_X, y + 0.45, TRACK_Z], size: 2.6, trip: 0, level: true },
+      { name: 'Ga nhỏ và người xuống', at: [STATION_X - 1.2, y - 0.1, TRACK_Z + 2], size: 9, trip: 2, fixed: true },
       { name: 'Nước bắn khi chạy', at: [STATION_X - pitch - 4, y - 0.6, TRACK_Z], size: 8, trip: 16 },
       { name: 'Cột và dây điện', at: [foot.x, waterline + 3.6, foot.z], size: 8, trip: 0, fixed: true },
     ],
