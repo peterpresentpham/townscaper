@@ -27,3 +27,6 @@ export const FLOWERS = [
 ];
 export const POTS = ['Cây tán tròn', 'Tháp nhọn', 'Xoắn ốc', 'Hồng thân cao', 'Chanh', 'Thùa', 'Cọ quạt'];
 export const GULLS = ['Hải âu lưng xám', 'Hải âu lưng đen', 'Hải âu đầu nâu', 'Hải âu non'];
+
+export const CAT_COATS = ['Mèo vàng', 'Mèo đen vớ trắng', 'Mèo xám vằn', 'Mèo tam thể'];
+export const CAT_WAYS = ['ngồi', 'nằm', 'cuộn tròn', 'đi'];

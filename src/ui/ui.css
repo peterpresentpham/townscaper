@@ -1,0 +1,568 @@
+/* Everything over the picture of the game. index.html holds the elements, words.ts their texts. */
+:root {
+  /* Room for the notch and the system bar of a phone. */
+  --top: env(safe-area-inset-top, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --left: env(safe-area-inset-left, 0px);
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+  color: #24455a;
+  background: #81bcc3;
+}
+canvas:focus {
+  outline: none;
+}
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.bar,
+#options {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  background: #fffaf0ed;
+  border-radius: 24px;
+  box-shadow: 0 4px 14px #14394324;
+  padding: 4px;
+}
+#tools {
+  left: 50%;
+  bottom: calc(18px + var(--bottom));
+  transform: translateX(-50%);
+}
+#menu {
+  right: calc(18px + var(--right));
+  top: calc(18px + var(--top));
+}
+button {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: transparent;
+  border-radius: 24px;
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+  cursor: pointer;
+}
+button:hover {
+  background: #e7e4da;
+}
+button[aria-pressed='true']:not(.sw),
+button[aria-expanded='true']:not(.sw) {
+  background: #244960;
+  color: #fff;
+}
+button:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid #244960;
+}
+svg {
+  display: block;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+  width: 22px;
+  height: 22px;
+}
+#options {
+  right: calc(18px + var(--right));
+  top: calc(78px + var(--top));
+  max-height: calc(100dvh - 100px - var(--top) - var(--bottom));
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  flex-direction: column;
+  z-index: 1; /* above the hint, and the tools on a low screen */
+  min-width: 232px;
+  background: #fffaf0;
+  padding: 6px;
+  border-radius: 16px;
+}
+#options button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: inherit;
+  background: transparent;
+  white-space: nowrap;
+}
+#options button:enabled:hover {
+  background: #e7e4da;
+}
+#options button:focus-visible {
+  outline-offset: -2px;
+}
+#options [role='group'] {
+  width: 100%;
+}
+#options h2 {
+  margin: 8px 12px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #5b7480;
+}
+#options hr {
+  flex: none;
+  width: calc(100% - 24px);
+  height: 1px;
+  margin: 6px 0;
+  border: none;
+  background: #25455a26;
+}
+#options :is(kbd, .value) {
+  font: inherit;
+  font-size: 13px;
+  color: #526a76;
+}
+.switch:after {
+  content: '';
+  box-sizing: border-box;
+  width: 34px;
+  height: 20px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 10px 50%, #fff 7px, #fff0 7.5px) #8a9ba3;
+  transition: background-color 0.15s;
+}
+.switch[aria-pressed='true']:after {
+  background-color: #244960;
+  background-position: 14px 0;
+}
+#options #clear {
+  color: #b0432a;
+}
+@media (pointer: coarse) {
+  #options button {
+    min-height: 44px;
+  }
+  #options kbd {
+    display: none;
+  }
+}
+#navigation {
+  display: none;
+  left: 50%;
+  bottom: calc(18px + var(--bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding-left: 16px;
+  gap: 12px;
+  font-size: 13px;
+}
+#navigation button {
+  flex: none;
+  padding: 0 14px;
+  color: white;
+  background: #244960;
+}
+.exploring:not(.photo) #navigation {
+  display: flex;
+}
+:is(#train, #news) {
+  left: 50%;
+  top: calc(18px + var(--top));
+  transform: translateX(-50%);
+  padding-left: 18px;
+  gap: 6px;
+  white-space: nowrap;
+  animation: arrive 0.5s ease-out;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 -12px;
+  }
+}
+:is(#train, #news) button:not(#trainClose, #newsClose) {
+  padding: 0 16px;
+  color: #fff;
+  background: #244960;
+}
+:is(#train, #news):not([hidden]) ~ #hint {
+  display: none;
+}
+@media (max-width: 1000px) {
+  :is(#train, #news):not([hidden]) ~ #toast {
+    top: calc(136px + var(--top));
+  }
+  :is(#train, #news) {
+    box-sizing: border-box;
+    max-width: calc(100vw - 16px);
+    top: calc(70px + var(--top));
+  }
+}
+.riding :is(#tools, #colors, #undo, #redo, #explore, #more, #options, #hint, #news, #trainClose) {
+  display: none !important;
+}
+.riding canvas {
+  cursor: grab;
+}
+/* Falls for a moment while getting on and off the train. */
+.curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  background: #0d1a24;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s;
+}
+.curtain.down {
+  opacity: 1;
+}
+.divider {
+  width: 1px;
+  height: 24px;
+  margin: 0 6px;
+  background: #25455a33;
+}
+.moving canvas {
+  cursor: grab;
+}
+.exploring canvas {
+  cursor: crosshair;
+}
+.exploring :is(#tools, #colors, #undo, #redo, #clear, #grid),
+.touch-help {
+  display: none;
+}
+@media (pointer: coarse) {
+  .touch-help {
+    display: inline;
+  }
+  .mouse-help {
+    display: none;
+  }
+}
+#colors {
+  left: calc(18px + var(--left));
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  padding: 3px;
+}
+.sw {
+  min-width: 28px;
+  min-height: 30px;
+}
+.sw:after {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: inset 0 -2px 0 #16234225;
+}
+.sw[aria-pressed='true']:after {
+  box-shadow:
+    0 0 0 2px #fffaf0,
+    0 0 0 3.5px #25455a;
+}
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  .sw {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .sw:after {
+    width: 24px;
+    height: 24px;
+  }
+}
+#hint,
+#toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #244960dd;
+  color: white;
+  border-radius: 20px;
+  padding: 8px 14px;
+  pointer-events: none;
+  width: max-content;
+  max-width: 78vw;
+  text-align: center;
+  font-size: 13px;
+}
+#hint:empty {
+  display: none;
+}
+#hint {
+  top: calc(18px + var(--top));
+  animation: hide 1s 4s forwards;
+}
+@keyframes hide {
+  to {
+    opacity: 0;
+  }
+}
+#toast {
+  top: calc(82px + var(--top));
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+#toast.on {
+  opacity: 1;
+}
+[hidden],
+.filming #hint,
+.photo .bar,
+.photo #options,
+.photo #hint,
+.photo #toast {
+  display: none !important;
+}
+/* Sits where the options button was, so the way back is easy to find. */
+#exit,
+#snapshotHere,
+#recordHere {
+  display: none;
+  position: fixed;
+  right: calc(22px + var(--right));
+  top: calc(22px + var(--top));
+  background: #fffaf0b3;
+}
+#snapshotHere {
+  right: calc(74px + var(--right));
+}
+#recordHere {
+  right: calc(126px + var(--right));
+}
+#recordHere[aria-pressed='true'] {
+  background: #244960;
+}
+.photo :is(#exit, #snapshotHere, #recordHere) {
+  display: block;
+}
+:is(#exit, #snapshotHere, #recordHere:not([aria-pressed='true'])):is(:hover, :focus-visible) {
+  background: #fffaf0;
+}
+/* Shown while a video is being recorded: a red light, the time, and a square to stop. */
+#recordStop {
+  position: fixed;
+  z-index: 2;
+  left: calc(18px + var(--left));
+  top: calc(18px + var(--top));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px;
+  background: #fffaf0ed;
+  box-shadow: 0 4px 14px #14394324;
+  font-variant-numeric: tabular-nums;
+}
+#recordStop:hover {
+  background: #fffaf0;
+}
+#recordStop i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d43d2a;
+  animation: blink 1.2s ease-in-out infinite alternate;
+}
+#recordStop b {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: currentColor;
+}
+@keyframes blink {
+  from {
+    opacity: 0.35;
+  }
+}
+#flash {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+/* The photo lies on the table like a print with a white border. */
+#keepsake {
+  position: fixed;
+  z-index: 3;
+  right: calc(18px + var(--right));
+  bottom: calc(18px + var(--bottom));
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 10px 10px 6px;
+  border-radius: 14px;
+  background: #fffaf0;
+  box-shadow: 0 10px 34px #1c3a4a4d;
+  animation: develop 0.35s ease-out;
+}
+@keyframes develop {
+  from {
+    opacity: 0;
+    transform: translateY(18px) rotate(1.5deg);
+  }
+}
+:is(#keepsakePicture, #keepsakeFilm) {
+  display: block;
+  margin: auto;
+  max-width: min(320px, calc(100vw - 44px));
+  max-height: min(320px, 50dvh);
+  border-radius: 6px;
+}
+#keepsake > div {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+:is(#keepsakeSave, #keepsakeShare) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 10px;
+  white-space: nowrap;
+}
+#keepsakeClose {
+  margin-left: auto;
+}
+@media (max-width: 1000px) {
+  #hint {
+    top: calc(78px + var(--top));
+  }
+  #menu {
+    right: calc(10px + var(--right));
+    top: calc(10px + var(--top));
+  }
+  #options {
+    right: calc(10px + var(--right));
+    top: calc(70px + var(--top));
+  }
+  #exit {
+    right: calc(14px + var(--right));
+    top: calc(14px + var(--top));
+  }
+  #snapshotHere {
+    right: calc(66px + var(--right));
+    top: calc(14px + var(--top));
+  }
+  #recordHere {
+    right: calc(118px + var(--right));
+    top: calc(14px + var(--top));
+  }
+  #recordStop {
+    left: calc(10px + var(--left));
+    top: calc(70px + var(--top));
+  }
+}
+@media (max-width: 600px), (max-height: 535px) {
+  /* Only the chosen colour, until it is touched. Then two rows of five. */
+  #colors {
+    left: calc(12px + var(--left));
+    top: auto;
+    bottom: calc(76px + var(--bottom));
+    transform: none;
+    display: grid;
+    grid-template-columns: repeat(5, 44px);
+  }
+  #colors:not(.open) {
+    display: flex;
+  }
+  #colors:not(.open) .sw:not([aria-pressed='true']) {
+    display: none;
+  }
+  .sw {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .sw:after {
+    width: 24px;
+    height: 24px;
+  }
+  #tools {
+    bottom: calc(12px + var(--bottom));
+  }
+  #hint {
+    font-size: 12px;
+  }
+  #keepsake {
+    right: 50%;
+    bottom: calc(12px + var(--bottom));
+    translate: 50% 0;
+  }
+}
+@media (max-height: 535px) {
+  #colors {
+    bottom: calc(10px + var(--bottom));
+    left: calc(10px + var(--left));
+  }
+  #tools {
+    bottom: calc(10px + var(--bottom));
+    left: auto;
+    right: calc(10px + var(--right));
+    transform: none;
+  }
+  #hint {
+    display: none;
+  }
+}
+/* Read by screen readers and search engines only. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#about {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: auto;
+  padding: 24px max(24px, calc(50vw - 320px));
+  font-size: 16px;
+  background: #fffaf0;
+}
+
+@media (max-width: 400px) {
+  :is(#train, #news) {
+    padding-left: 12px;
+    gap: 2px;
+    font-size: 13px;
+  }
+  :is(#train, #news) button:not(#trainClose, #newsClose) {
+    padding: 0 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #train,
+  #news,
+  #keepsake,
+  #recordStop i {
+    animation: none;
+  }
+}

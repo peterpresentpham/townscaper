@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { wind } from '../environment/wind';
+import { bounced } from './bounce/shader';
+import { flatShadow } from './flatShadow';
 import { surfaceFragment, surfaceVertex } from './surfaceShader';
 import { thriftyLight } from './thriftyLight';
 
@@ -29,7 +32,7 @@ export const finishOf = (color: string, surface: Surface) =>
   surface === Surface.Plain && GLOSSY.has(color) ? Surface.Gloss : surface;
 
 /** Rain and snow on every outdoor surface, from 0 to 1. Shared by the town and its plants. */
-export const coating = { wet: { value: 0 }, frost: { value: 0 } };
+export const coating = { wet: { value: 0 }, frost: { value: 0 }, rain: { value: 0 } };
 /** Goes after the normal is known. `kept` is the share of the surface that weather can reach. */
 const coat = (kept: string) => `
   if(wet+frost>0.){
@@ -64,18 +67,18 @@ export function surfaceMaterial(around?: Surroundings) {
     side: THREE.DoubleSide,
   });
   solid.userData.lamplight = { value: 0 };
-  solid.userData.wind = { value: 0 };
   solid.userData.awake = { value: 0.6 };
   if (around?.air) solid.defines = { ...solid.defines, OPEN_AIR: '' };
   solid.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, around?.air, {
       noise: around?.noise,
       lamplight: solid.userData.lamplight,
-      wind: solid.userData.wind,
+      wind,
       awake: solid.userData.awake,
     });
     shader.vertexShader = surfaceVertex(shader.vertexShader);
-    shader.fragmentShader = surfaceFragment(thriftyLight(shader.fragmentShader));
+    shader.fragmentShader = surfaceFragment(flatShadow(thriftyLight(shader.fragmentShader)));
+    bounced(shader, 'spot');
     weathered(shader, '(1.-step(5.5,detail.z)*step(detail.z,7.5))*(1.-step(.1,detail.z)*step(detail.z,.5))');
   };
   return solid;

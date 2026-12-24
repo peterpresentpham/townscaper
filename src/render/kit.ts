@@ -1,17 +1,10 @@
 import { hash } from '../core/grid';
 import { Foliage, type Plant } from '../environment/garden';
+import { HOUSE_SPAN } from './aging';
 import { GLOW_SPAN } from './surfaceShader';
+import type { Footprint } from './contact';
 import { pack } from './pack';
-import {
-  boxOutline,
-  flatNormals,
-  joinPieces,
-  outlineOf,
-  rodOutline,
-  transform,
-  type Outline,
-  type Piece,
-} from './piece';
+import { boxOutline, joinPieces, outlineOf, rodOutline, transform, type Outline, type Piece } from './piece';
 import { finishOf, Surface, surfaceMaterial, type Surroundings } from './surfaces';
 // Bộ gom hình: mọi mảnh ghép đẩy hình khối có màu đỉnh vào đây, cuối cùng gộp thành 2 mesh.
 import * as THREE from 'three';
@@ -68,9 +61,56 @@ const own = new THREE.Matrix4(),
   base = new THREE.Color(),
   dab = new THREE.Color();
 
+/** A window that lights the ground in front of it. `own` is the number that tells when its lamp is on. */
+export interface Pane {
+  spot: THREE.Vector3;
+  facing: number;
+  own: number;
+  wet: boolean;
+  /** Where the ground in front of it ends. */
+  reach: number;
+}
+/** The foot of a window sill on an outer wall. `own` is a fixed number from 0 to 1. */
+export interface Sill {
+  spot: THREE.Vector3;
+  facing: number;
+  own: number;
+}
+/** A place a cat likes. With `to`, it strolls from `spot` to there and back. */
+export interface Nook {
+  spot: THREE.Vector3;
+  facing: number;
+  rest: 'lie' | 'sit';
+  to?: THREE.Vector3;
+}
+/** Four corners of a paved floor under the open sky, seen from above against the clock. */
+export type Slab = THREE.Vector3[];
+/** The edge of a roof that rain runs off. */
+export interface Eave {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+}
+/** The middle of a clock face. */
+export interface Clock {
+  spot: THREE.Vector3;
+  facing: number;
+}
+
 export class Kit {
   readonly r: () => number;
   readonly lamps: THREE.Vector3[] = [];
+  readonly panes: Pane[] = [];
+  readonly sills: Sill[] = [];
+  readonly eaves: Eave[] = [];
+  readonly nooks: Nook[] = [];
+  /** Streets and bridges, where puddles form. */
+  readonly slabs: Slab[] = [];
+  /** Things that stand on the ground, for the shade under them. */
+  readonly footprints: Footprint[] = [];
+  /** Clock faces, which get their hands from `createClocks`. */
+  readonly clocks: Clock[] = [];
+  /** Bells in open towers, which ring. */
+  readonly bells: THREE.Vector3[] = [];
   /** Tops of the chimneys that smoke. */
   readonly chimneys: THREE.Vector3[] = [];
   /** Tops where a bird can stand, each with the way it looks out. */
@@ -177,6 +217,7 @@ export class Kit {
       tile = surface === Surface.Tile;
     // Offset by whole tile widths to vary pigments without moving seams.
     const shift = tile || surface === Surface.Lime ? (this.seed % 47) * 3.2 : 0;
+    const kind = surface === Surface.Lime ? surface + HOUSE_SPAN * hash(this.seed, 71) : surface;
     for (let j = 0; j < at.length; j += 9) {
       // Which way the triangle faces: the cross product of two of its sides.
       const bx = at[j + 3] - at[j],
@@ -191,7 +232,7 @@ export class Kit {
         if (tile) height = ((courses?.[2] ?? 6) * (height - eave)) / Math.max(0.001, ridge - eave);
         pattern[v] = (alongX ? at[v] : at[v + 2]) + shift;
         pattern[v + 1] = height;
-        pattern[v + 2] = surface;
+        pattern[v + 2] = kind;
       }
     }
     return pattern;
@@ -213,7 +254,7 @@ export class Kit {
       if (pattern[i] === Surface.LitGlass) pattern[i] = Surface.LitGlass + GLOW_SPAN * glow;
     this.solid.push(this.finish(at, template.color, pattern));
   }
-  /** Bends the corners to the grid and finds out which way each triangle faces. */
+  /** Bends the corners to the grid. */
   private finish(at: Float32Array, color: Float32Array, pattern: Float32Array): Piece {
     if (this.warp)
       for (let i = 0; i < at.length; i += 3) {
@@ -221,7 +262,7 @@ export class Kit {
         at[i] = x;
         at[i + 2] = z;
       }
-    return { position: at, normal: flatNormals(at), color, pattern };
+    return { position: at, color, pattern };
   }
   box(w: number, h: number, d: number, p: Vec3, color: string, o: AddOptions = {}): void {
     this.put(boxOutline(w, h, d), color, { p, ...o });
@@ -275,9 +316,45 @@ export class Kit {
   }
   /** A resting place for birds that looks out along +z. */
   perch([x, y, z]: Vec3): void {
+    this.perches.push(this.facing([x, y, z]));
+  }
+  /** A place, and which way +z points there. */
+  private facing([x, y, z]: Vec3) {
     const spot = this.spot([x, y, z]),
       out = this.spot([x, y, z + 0.2]).sub(spot);
-    this.perches.push({ spot, facing: Math.atan2(out.x, out.z) });
+    return { spot, facing: Math.atan2(out.x, out.z) };
+  }
+  eave(from: Vec3, to: Vec3): void {
+    this.eaves.push({ from: this.spot(from), to: this.spot(to) });
+  }
+  /** Paving at height 0, so wide along x and so deep along z. */
+  slab(wide: number, deep: number): void {
+    const [x, z] = [wide / 2, deep / 2];
+    this.slabs.push([this.spot([-x, 0, z]), this.spot([x, 0, z]), this.spot([x, 0, -z]), this.spot([-x, 0, -z])]);
+  }
+  /** A place for a cat that looks out along +z. */
+  nook(p: Vec3, rest: Nook['rest'], to?: Vec3): void {
+    this.nooks.push({ ...this.facing(p), rest, to: to && this.spot(to) });
+  }
+  /** Where rain drips from a sill onto the wall under it. Same axes as `pane`. */
+  sill(p: Vec3, own: number): void {
+    this.sills.push({ ...this.facing(p), own });
+  }
+  /** A window, drawn with its lower edge at `p` and looking out along +z over the street or the water. */
+  pane(p: Vec3, own: number, wet: boolean, reach = Infinity): void {
+    this.panes.push({ ...this.facing(p), own, wet, reach });
+  }
+  /** A clock face that looks out along +z. */
+  clock(p: Vec3): void {
+    this.clocks.push(this.facing(p));
+  }
+  bell(p: Vec3): void {
+    this.bells.push(this.spot(p));
+  }
+  /** Something `wide` by `deep` stands here. */
+  stands(p: Vec3, wide: number, deep = wide): void {
+    const { spot, facing } = this.facing(p);
+    this.footprints.push({ spot, wide, deep, turn: facing });
   }
   chimney(p: Vec3): void {
     this.chimneys.push(this.spot(p));

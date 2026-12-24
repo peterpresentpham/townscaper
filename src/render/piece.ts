@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 
 /** Loose triangles with everything the town material reads, three numbers to a corner. */
-export interface Piece {
-  position: Float32Array;
-  normal: Float32Array;
-  color: Float32Array;
-  pattern: Float32Array;
+export interface Piece<T extends ArrayBufferLike = ArrayBufferLike> {
+  position: Float32Array<T>;
+  color: Float32Array<T>;
+  pattern: Float32Array<T>;
 }
 /** The corners of a shape before it is placed. */
 export interface Outline {
@@ -67,30 +66,7 @@ export function transform(at: Float32Array, { elements: e }: THREE.Matrix4) {
   }
 }
 
-/** One normal for each loose triangle, the same numbers as computeVertexNormals but much faster. */
-export function flatNormals(at: ArrayLike<number>) {
-  const out = new Float32Array(at.length);
-  for (let j = 0; j < at.length; j += 9) {
-    const cx = at[j + 6] - at[j + 3],
-      cy = at[j + 7] - at[j + 4],
-      cz = at[j + 8] - at[j + 5],
-      ax = at[j] - at[j + 3],
-      ay = at[j + 1] - at[j + 4],
-      az = at[j + 2] - at[j + 5];
-    const x = Math.fround(cy * az - cz * ay),
-      y = Math.fround(cz * ax - cx * az),
-      z = Math.fround(cx * ay - cy * ax);
-    const scale = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
-    for (let v = j; v < j + 9; v += 3) {
-      out[v] = x * scale;
-      out[v + 1] = y * scale;
-      out[v + 2] = z * scale;
-    }
-  }
-  return out;
-}
-
-export function joinPieces(pieces: Piece[]): Piece {
+export function joinPieces(pieces: Piece[]): Piece<ArrayBuffer> {
   const join = (name: keyof Piece) => {
     const out = new Float32Array(pieces.reduce((n, p) => n + p[name].length, 0));
     let n = 0;
@@ -100,5 +76,5 @@ export function joinPieces(pieces: Piece[]): Piece {
     }
     return out;
   };
-  return { position: join('position'), normal: join('normal'), color: join('color'), pattern: join('pattern') };
+  return { position: join('position'), color: join('color'), pattern: join('pattern') };
 }

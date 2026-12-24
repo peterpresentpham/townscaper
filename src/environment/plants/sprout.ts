@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hash } from '../../core/grid';
+import { weld } from '../../render/weld';
 
 export const V = THREE.Vector3;
 export type V3 = THREE.Vector3;
@@ -41,6 +42,13 @@ export class Sprout {
     const from = this.draws;
     draw();
     this.draws = from + 400;
+  }
+  /** Adds something to a plant without changing a single draw of what comes after. */
+  extra(draw: () => void) {
+    const from = this.draws;
+    this.draws = from + 100000;
+    draw();
+    this.draws = from;
   }
   between(a: number, b: number) {
     return a + (b - a) * this.rand();
@@ -182,10 +190,7 @@ export class Sprout {
   }
 
   build() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.paint, 3));
-    return g;
+    const [position, normal, color] = [this.position, this.normal, this.paint].map((list) => new Float32Array(list));
+    return weld({ position, normal, color });
   }
 }

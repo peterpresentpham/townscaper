@@ -2,16 +2,27 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { gullBatch } from '../birds/gull';
 import { moveBody } from '../birds/motion';
+import { createCatBatches } from '../cats/cat';
+import { Way } from '../cats/sculpted';
+import { loadGulls } from '../birds/sculpted';
 import { buildCell } from '../building/cells';
 import { DetailCache, FacadeDetail } from '../building/facadeDetail';
+import { createClocks } from '../building/clocks';
 import { createPiers } from '../building/piers';
 import { CELLS } from '../core/grid';
 import { createClouds } from '../environment/clouds';
 import { daylightAt } from '../environment/daylight';
 import { Foliage } from '../environment/garden';
 import { createLampGlow } from '../environment/lampGlow';
+import { createDrips } from '../environment/drips';
+import { createPuddles } from '../environment/puddles';
+import { createPuddleGlow } from '../environment/puddleGlow';
+import { createWindowGlow } from '../environment/windowGlow';
+import { createContacts } from '../render/contact';
+import { createStains } from '../render/stains';
 import { createLighting, sunlight, type Air } from '../environment/lighting';
 import { createPrecipitation } from '../environment/precipitation';
+import { blow } from '../environment/wind';
 import { createSea, waterline } from '../environment/sea';
 import { createSky } from '../environment/sky';
 import { createSkyMood } from '../environment/skyMood';
@@ -20,6 +31,7 @@ import { createWeather, type WeatherKind } from '../environment/weather';
 import { createRailway } from '../railway/railway';
 import { placeAt } from '../railway/timetable';
 import { spotAt } from '../railway/track';
+import { createBounce } from '../render/bounce/bounce';
 import { CANVAS, createFinish } from '../render/finish';
 import { Kit, makeMaterials, rng } from '../render/kit';
 import { createFence, createPace } from '../render/pace';
@@ -31,10 +43,17 @@ const DEPTH = 0.14,
   LENS = 23,
   FOG = { near: 70, far: 160 },
   SUN = 54;
+const NOWHERE = new THREE.Vector3(0, -1000, 0);
 /** More birds than any board shows. */
 const BIRDS = 8;
 
 interface View {
+  panes: Kit['panes'];
+  clocks: Kit['clocks'];
+  footprints: Kit['footprints'];
+  sills: Kit['sills'];
+  eaves: Kit['eaves'];
+  slabs: Kit['slabs'];
   group: THREE.Group;
   detail?: FacadeDetail;
   lamps: THREE.Vector3[];
@@ -66,26 +85,39 @@ export function createStudio(holder: HTMLElement) {
   sea.mirrorNight(sky.uniforms);
   const around = { noise: { value: clouds.noise }, air: sky.uniforms },
     mats = makeMaterials(around);
+  const lamps = Array.from({ length: 8 }, () => new THREE.PointLight('#ff9a45', 0, 9, 1.6));
   const piers = createPiers(scene, mats),
     smoke = createSmoke(scene),
     glow = createLampGlow(scene),
+    windowGlow = createWindowGlow(scene, mats.solid),
+    contacts = createContacts(scene),
+    stains = createStains(scene),
+    puddles = createPuddles(scene, mats.solid, around.noise, around.air, lamps),
+    puddleGlow = createPuddleGlow(scene, mats.solid, around.noise),
+    drips = createDrips(scene),
+    clocks = createClocks(scene),
     railway = createRailway(scene, mats, around),
     precipitation = createPrecipitation(scene),
-    flock = gullBatch(scene, BIRDS, true),
     details = new DetailCache(),
     random = rng(5);
+  let flock: ReturnType<typeof gullBatch> | undefined;
+  const catBatches = createCatBatches(scene, 8, () => {});
+  void loadGulls().then((shape) => {
+    flock = gullBatch(scene, BIRDS, shape.near);
+  });
   const background = new THREE.Color(),
     fog = new THREE.Fog(background, FOG.near, FOG.far);
   scene.background = background;
   scene.fog = fog;
-  const lamps = Array.from({ length: 8 }, () => new THREE.PointLight('#ff9a45', 0, 9, 1.6));
   scene.add(sun, ambient, ...lamps);
+  const bounce = createBounce({ sun, sky: ambient }, () => {});
   const weather = createWeather('clear', () => {});
   weather.update(1, true);
-  const air: Air = { day: daylightAt(10), weather: weather.now, haze: new THREE.Color(), fog };
+  const air: Air = { day: daylightAt(10), weather: weather.now, haze: new THREE.Color(), fog, gloom: 0 };
   const light = createLighting({ sun, sky: ambient, lamps, mats, fog, background }, air);
 
-  const views: View[] = [];
+  const views: View[] = [],
+    nothing = new THREE.Group();
   let board: Board | undefined,
     hour = 10,
     time = 0,
@@ -121,8 +153,8 @@ export function createStudio(holder: HTMLElement) {
   function placeLamps() {
     const all = lampSpots().sort((a, b) => a.distanceToSquared(controls.target) - b.distanceToSquared(controls.target));
     lamps.forEach((lamp, n) => {
-      lamp.visible = n < all.length;
-      if (all[n]) lamp.position.copy(all[n]);
+      // Switching a lamp off would have every shader built anew, so those to spare wait out of reach.
+      lamp.position.copy(all[n] ?? NOWHERE);
     });
   }
   function setHour(next: number) {
@@ -150,18 +182,55 @@ export function createStudio(holder: HTMLElement) {
     board = category.make({ version, irregular, mats });
     const { town, props = [], boats = [] } = board;
     for (let i = 0; i < CELLS; i++) {
-      if (town.cells[i].t === 'water' && !town.cells[i].rooms.length) continue;
+      if (town.cells[i].t === 'water' && !town.cells[i].rooms.length) {
+        bounce.place(i, nothing, mats.solid);
+        continue;
+      }
       const kit = new Kit(i * 31 + 7, town.warpOf(i)),
         detail = town.cells[i].rooms.length ? new FacadeDetail(DEPTH) : undefined;
       buildCell(kit, town, i, () => {}, DEPTH, detail);
-      views.push({ group: kit.build(mats), detail, lamps: kit.lamps, chimneys: kit.chimneys });
+      const group = kit.build(mats);
+      bounce.place(i, group, mats.solid);
+      views.push({
+        group,
+        detail,
+        lamps: kit.lamps,
+        chimneys: kit.chimneys,
+        panes: kit.panes,
+        clocks: kit.clocks,
+        footprints: kit.footprints,
+        sills: kit.sills,
+        eaves: kit.eaves,
+        slabs: kit.slabs,
+      });
     }
-    for (const prop of props) views.push({ group: prop as THREE.Group, lamps: [], chimneys: [] });
+    for (const prop of props)
+      views.push({
+        group: prop as THREE.Group,
+        lamps: [],
+        chimneys: [],
+        panes: [],
+        clocks: [],
+        footprints: [],
+        sills: [],
+        eaves: [],
+        slabs: [],
+      });
     for (const { group } of views) scene.add(group);
     sea.updateCoast(town, piers(town));
     sea.moorings(boats);
     smoke.layout(views.flatMap((v) => v.chimneys));
     glow.layout(lampSpots());
+    windowGlow.layout(views.flatMap((v) => v.panes));
+    clocks.layout(views.flatMap((v) => v.clocks.map((clock) => ({ clock, house: v.group }))));
+    contacts.layout(views.flatMap((v) => v.footprints));
+    stains.layout(views.flatMap((v) => v.sills));
+    puddles.layout(views.flatMap((v) => v.slabs));
+    drips.layout(views.flatMap((v) => v.eaves));
+    puddleGlow.layout(
+      views.flatMap((v) => v.panes),
+      views.flatMap((v) => v.lamps),
+    );
     railway.timetable.set(board.train ? 0 : null);
     whereIsTrain(trainAt);
     placeSun();
@@ -183,6 +252,7 @@ export function createStudio(holder: HTMLElement) {
     ashore = !!spot.fixed;
     if (spot.trip !== undefined) setTrip(spot.trip, false);
     if (spot.look) {
+      weather.show(spot.look.event);
       setWeather(spot.look.weather);
       setHour(spot.look.hour);
       camera.position.fromArray(spot.look.eye);
@@ -237,12 +307,18 @@ export function createStudio(holder: HTMLElement) {
     camera.updateMatrixWorld();
     for (const { group } of views)
       for (const m of group.children)
-        if (m instanceof Foliage && m.updateDetail(camera, height(), time)) renderer.shadowMap.needsUpdate = true;
+        if (m instanceof Foliage && m.updateDetail(camera, height())) renderer.shadowMap.needsUpdate = true;
     for (const bird of board.birds ?? []) {
       moveBody(bird, dt, time, 0, random);
-      flock.add(bird.pos, bird.rotation, bird.look, bird.size, bird.pose);
+      flock?.add(bird.pos, bird.rotation, bird.look, bird.size, bird.pose);
     }
-    flock.flush();
+    flock?.flush();
+    for (const { place, turn, coat, pose } of board.cats ?? []) {
+      pose.clock += dt;
+      if (pose.way === Way.Walking) Object.assign(pose, { stride: 1, gait: 2 * Math.PI * 0.95 * time });
+      catBatches.add(place, turn, 1, coat, pose, camera);
+    }
+    catBatches.flush();
     details.update(camera, views, mats, width(), height());
     shadows.focus();
     weather.update(dt);
@@ -250,11 +326,15 @@ export function createStudio(holder: HTMLElement) {
     // A wide board is seen from further off. The haze stays behind it.
     const near = Math.max(FOG.near, 1.4 * distance);
     light(true, { near, far: near + FOG.far - FOG.near }, distance, hour);
+    bounce.update(dt);
+    windowGlow.update(time);
+    drips.update(time, air.day.night, camera, renderer.domElement.height);
     smoke.update(time, air.day.night, air.day.dusk, air.weather.rain);
-    glow.update(time, Math.max(air.day.night, 0.45 * air.day.dusk));
+    glow.update(time, air);
+    clocks.update(hour % 24);
     renderer.getDrawingBufferSize(pixels);
-    precipitation.update(air.weather, time, controls.target, distance, camera.aspect, pixels, air.day.night);
-    (mats.solid as THREE.Material).userData.wind.value = time;
+    precipitation.update(air.weather, time, camera, distance, pixels, air.day.night, sunlight(air));
+    blow(time, mood.breeze, air.weather);
     const trip = railway.timetable.trip;
     if (board.train && trip !== null && !held) {
       railway.update(dt, null, time, air);
@@ -262,7 +342,7 @@ export function createStudio(holder: HTMLElement) {
       if (railway.timetable.trip === null) held = true;
     } else railway.update(0, null, time, air);
     sky.update(time, air);
-    const extras = [sky, precipitation, railway, smoke, glow];
+    const extras = [sky, precipitation, railway, smoke, glow, windowGlow, contacts, stains, puddles, puddleGlow, drips];
     for (const e of extras) e.show(false);
     sea.draw(time * 1000, air, sky.galaxy, true);
     for (const e of extras) e.show(true);

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { auroraGLSL } from './aurora';
+import { highCloudsGLSL } from './highClouds';
 import { skyInGLSL } from './skyColour';
+import { sunbeamsGLSL } from './skyRays';
 
 const SIZE = { width: 2048, height: 512 };
 /** One strip is drawn anew with every picture. The sky changes far too slowly to tell. */
@@ -27,12 +30,19 @@ export function createSkyMirror(renderer: THREE.WebGLRenderer, uniforms: Record<
       vertexShader: 'varying vec2 at; void main(){ at=uv; gl_Position=vec4(position.xy,0.,1.); }',
       fragmentShader: `
         varying vec2 at;
-        ${skyInGLSL}
+        precision highp sampler3D;
+        #define HIGH_CLOUDS
+        uniform sampler3D noise;
+        uniform float seconds;
+        ${skyInGLSL.replace('/* high clouds */', highCloudsGLSL + auroraGLSL)}
+        ${sunbeamsGLSL}
         void main(){
           // The way back from \`cloudSpot\`.
           float part=.6*at.y, up=radians(min(90.,60.*part/(1.-part))), turn=6.2831853*(at.x-.5);
           vec3 d=vec3(cos(up)*cos(turn),max(.006,sin(up)),cos(up)*sin(turn));
-          gl_FragColor=vec4(skyIn(d,seaMist(d,dusk,night)),1.);
+          vec3 col=skyIn(d,seaMist(d,dusk,night));
+          if(night<1.) col=sunbeams(col,d,d.y,mix(vec3(1.,.86,.62),vec3(1.3,.46,.13),dusk),max(0.,dot(d,sunDir)),1.);
+          gl_FragColor=vec4(col,1.);
         }`,
     }),
   );

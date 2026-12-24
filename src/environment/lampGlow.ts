@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Air } from './lighting';
 import { waterline } from './sea';
 
 /** Lamps higher than this do not reach the water. */
@@ -43,9 +44,10 @@ export function createLampGlow(scene: THREE.Scene) {
       mesh.count = low.length;
       mesh.instanceMatrix.needsUpdate = true;
     },
-    update(seconds: number, level: number) {
+    /** The lamps come on at dusk, and on a gloomy day. */
+    update(seconds: number, { day, gloom }: Air) {
       material.uniforms.seconds.value = seconds;
-      material.uniforms.level.value = level;
+      material.uniforms.level.value = Math.max(day.night, 0.45 * day.dusk, 0.36 * gloom);
     },
     show(on: boolean) {
       mesh.visible = on && mesh.count > 0 && material.uniforms.level.value > 0.01;

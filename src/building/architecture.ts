@@ -146,6 +146,7 @@ export function districtRoof(k: Kit, town: Town, i: number, f: number, color: st
         const width = S + left + right,
           x = (right - left) / 2;
         k.box(width, 0.11, 0.1, [x, y - 0.03, out - 0.03], '#773e46');
+        k.eave([x - width / 2, y, out + LIP], [x + width / 2, y, out + LIP]);
         // The lining stops just inside a gable wall. Only the fascia runs on to the verge.
         eaveTiles(
           k,

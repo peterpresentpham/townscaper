@@ -2,17 +2,11 @@ import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skyInGLSL } from '../environment/skyColour';
 import { surfaceMaterial, type Surroundings } from '../render/surfaces';
-import { passing, presenceGLSL } from './passing';
+import { HAZE, hazeGLSL, passing, presenceGLSL } from './passing';
 import { STATION_X } from './track';
 
-/** Where things on the line start to pale, and where nothing is left of them, from the middle of the map. */
-export const HAZE = { from: 95, to: 215 };
 /** Faces that meet at less than this, in radians, are one curved surface. */
 const CREASE = 0.55;
-
-export const hazeGLSL = `
-  float hazeAt(vec3 world){ return smoothstep(${HAZE.from.toFixed(1)},${HAZE.to.toFixed(1)},length(world.xz)); }
-`;
 
 /** Runs before the lights are added up. `facing` and `sightline` come from the town's own shader. */
 const finish = `
@@ -40,17 +34,18 @@ const finish = `
  * The surface of the town, but it melts into the same colour as the far sea and the sky behind it.
  * The usual fog has a colour of its own, which would leave the train as a grey shape on the horizon.
  * What is `fleeting` comes out of thin air and goes back into it: the line and its station are
- * only there around the train.
+ * only there around the train. What is `melting` lets through what lies behind it as the haze takes it.
  */
-export function railwayPaint(around: Surroundings, town: THREE.Material, fleeting?: 'line' | 'station') {
+export function railwayPaint(around: Surroundings, town: THREE.Material, way?: 'line' | 'station' | 'melting') {
   const paint = surfaceMaterial(around),
     dress = paint.onBeforeCompile;
   // Lamplight and wind are the same as in town.
   Object.assign(paint.userData, town.userData);
   paint.flatShading = false;
-  paint.transparent = !!fleeting;
-  if (fleeting) {
-    paint.defines = { ...paint.defines, FLEETING: '', ...(fleeting === 'station' && { STATION: '' }) };
+  paint.transparent = !!way;
+  if (way) {
+    if (way !== 'melting') paint.defines = { ...paint.defines, FLEETING: '' };
+    if (way === 'station') paint.defines = { ...paint.defines, STATION: '' };
     // Leaves in the picture how much of it is there, so that its outlines come and go with it.
     paint.blending = THREE.CustomBlending;
     paint.blendSrcAlpha = THREE.OneFactor;
@@ -81,10 +76,46 @@ export function railwayPaint(around: Surroundings, town: THREE.Material, fleetin
           gl_FragColor.a=there;
         #endif
         gl_FragColor.rgb=mix(gl_FragColor.rgb,seaMist(normalize(spot-cameraPosition),dusk,night),hazeAt(spot));
+        // It melts away, and its outlines and its mirror image with it.
+        gl_FragColor.a*=1.-hazeAt(spot);
         gl_FragColor.rgb=mix(gl_FragColor.rgb,haze,smoothstep(fogNear,fogFar,vFogDepth)*min(1.,mist*4.));`,
         );
   };
   return paint;
+}
+
+/**
+ * Lets a carriage melt into whatever is behind it, be it sky, cloud or open sea. Only its nearest side may
+ * show through the haze, so its depth is drawn first. Close by, the solid carriage is drawn as ever.
+ */
+export function createMelting(around: Surroundings, town: THREE.Material) {
+  const paint = railwayPaint(around, town, 'melting'),
+    depth = new THREE.MeshBasicMaterial({
+      transparent: true,
+      colorWrite: false,
+      // A hair behind the paint, which is worked out by another shader.
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    });
+  /** Returns what to call when the carriage has moved. */
+  return (car: THREE.Group, solid: THREE.Material, long: number) => {
+    const body = (car.children as THREE.Mesh[]).filter((mesh) => mesh.material === solid),
+      melting = body.flatMap(({ geometry }) =>
+        [depth, paint].map((material, n) => {
+          const mesh = new THREE.Mesh(geometry, material);
+          // Before the poles, the travellers and the panes.
+          mesh.renderOrder = n - 2;
+          return mesh;
+        }),
+      );
+    car.add(...melting);
+    return () => {
+      const hazy = Math.hypot(car.position.x, car.position.z) + long / 2 > HAZE.from;
+      for (const mesh of body) mesh.visible = !hazy;
+      for (const mesh of melting) mesh.visible = hazy;
+    };
+  };
 }
 
 /** Clear window glass: the cabin shows through it, and the sky lies on it. */

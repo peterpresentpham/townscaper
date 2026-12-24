@@ -160,6 +160,22 @@ export function createMusic(stage: Stage, out: AudioNode, first = FIRST) {
     step += Math.sign(register - step);
   }
   return {
+    /** Three slow chords for the train that comes in. Whatever is playing makes way for them. */
+    greet(t: number) {
+      piece = undefined;
+      const chords = [
+        [48, 64, 67, 71, 74],
+        [50, 62, 66, 69, 76],
+        [43, 59, 62, 67, 69, 78],
+      ];
+      chords.forEach((notes, n) => {
+        const at = t + n * 2.6;
+        pad(stage, all, at, 3.2, notes.slice(1, 4), 0.06);
+        // Rolled from the bottom up, as with one hand.
+        notes.forEach((midi, i) => key(stage, wave, all, at + i * 0.11, midi, (i ? 0.085 : 0.12) - 0.006 * i));
+      });
+      next = t + chords.length * 2.6 + between(...QUIET);
+    },
     /** `level` is how loud the music may be now, from 0 to 1. */
     tick(t: number, ahead: number, level: number, night: number, dusk: number) {
       all.gain.setTargetAtTime(level, t, 0.8);

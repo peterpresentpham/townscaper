@@ -9,8 +9,10 @@ import { frameOf, poles } from '../railway/pole';
 import { CAR } from '../railway/style';
 import { STATION_X, TRACK_Z } from '../railway/track';
 import { Kit } from '../render/kit';
+import { COATS } from '../cats/cat';
+import { Way } from '../cats/sculpted';
 import type { Board, Point, Spot, Wish } from './boards';
-import { FLOWERS, GULLS, POTS, TREES } from './names';
+import { CAT_COATS, CAT_WAYS, FLOWERS, GULLS, POTS, TREES } from './names';
 import { emptyTown } from './towns';
 
 /** Things on stone blocks in rows, `gap` apart. */
@@ -68,6 +70,20 @@ export function gulls(wish: Wish): Board {
     return { name: `${name}, bay`, at: [x, 1.9, z], size: 1.6 };
   });
   return { ...board, birds, spots: [...flying, ...board.spots] };
+}
+/** Every coat, and every way to be a cat. The walking ones walk on the spot. */
+export function cats(wish: Wish): Board {
+  const ways = [Way.Sitting, Way.Loaf, Way.Curled, Way.Walking],
+    names = COATS.flatMap((_, coat) => ways.map((_way, w) => `${CAT_COATS[coat]}, ${CAT_WAYS[w]}`)),
+    board = onBlocks(names, wish, { across: 4, gap: 1.1, side: 0.62, size: 0.55 }, () => {});
+  for (const spot of board.spots) spot.at[1] = 0.14;
+  const sitters = names.map((_, n) => ({
+    place: new THREE.Vector3(board.spots[n].at[0], 0, board.spots[n].at[2]),
+    turn: 0.75,
+    coat: Math.floor(n / ways.length),
+    pose: { way: ways[n % ways.length], headYaw: 0, headPitch: 0, gait: 0, stride: 0, clock: 7 * n, shown: 1 },
+  }));
+  return { ...board, cats: sitters };
 }
 export function boats({ mats }: Wish): Board {
   const moored = [-2.2, 2.2].map((x) => new THREE.Vector3(x, waterline, 0));

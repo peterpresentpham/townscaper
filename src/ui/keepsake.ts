@@ -1,3 +1,5 @@
+import { addLayer } from './layers';
+
 /** `vinh-may-2026-12-23-104512.jpg`, in the time of the player. */
 export function fileName(ending: string, now = new Date()) {
   const two = (n: number) => String(n).padStart(2, '0');
@@ -38,16 +40,7 @@ export function createKeepsake() {
     // Turning the share sheet away is not an error.
     if (file) navigator.share({ files: [file] }).catch(() => {});
   };
-  addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key !== 'Escape' || card.hidden) return;
-      // One layer at a time: the card goes first, the mode behind it stays.
-      e.stopImmediatePropagation();
-      close();
-    },
-    { capture: true },
-  );
+  addLayer('keepsake', { open: () => !card.hidden, close });
   return {
     show(taken: File) {
       close();

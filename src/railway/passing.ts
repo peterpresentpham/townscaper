@@ -5,7 +5,20 @@ import { GAUGE, GOING, COMING, SLEEPER_GAP, STATION_X, TRACK_Z } from './track.t
  * The train as the shaders see it. x and y: how far along the line its nose and its tail are,
  * z: how hard it stirs the water, from 0 to 1, w: 1 while it is on the line at all.
  */
-export const passing = { train: { value: new THREE.Vector4() } };
+export const passing = {
+  train: { value: new THREE.Vector4() },
+  /** x: how bright the lamps on and by the train are, y: how strong the rings are that spread round the station. */
+  trainMood: { value: new THREE.Vector2() },
+  /** How far the camera is zoomed in. The projection cannot tell while only a part of the mirror is drawn. */
+  lens: { value: 1 },
+};
+
+/** Where things on the line start to pale, and where nothing is left of them, from the middle of the map. */
+export const HAZE = { from: 95, to: 215 };
+
+export const hazeGLSL = `
+  float hazeAt(vec3 world){ return smoothstep(${HAZE.from.toFixed(1)},${HAZE.to.toFixed(1)},length(world.xz)); }
+`;
 
 /** Units in front of the nose, and behind the tail, between which the line comes out of nothing. */
 const AHEAD = [42, 88],
@@ -18,6 +31,8 @@ export function presence(s: number) {
   return on * (1 - smoothstep(s - nose, AHEAD[0], AHEAD[1])) * (1 - smoothstep(tail - s, BEHIND[0], BEHIND[1]));
 }
 
+/** How far beside the rails the lanterns of the station stand. */
+const LANTERN = 3.05;
 const num = (n: number) => (n < 0 ? `(${n.toFixed(3)})` : n.toFixed(3));
 
 /** Needs a float `s`, the way along the line. `late` holds back what should appear last. */
@@ -32,6 +47,7 @@ export const presenceGLSL = `
 /** The line drawn into the sea: rails under the surface, and the water the train pushes aside. */
 export const wakeGLSL = `
   ${presenceGLSL}
+  ${hazeGLSL}
   // How far along the line a place is, and how far beside it. \`out_\` points away from the line.
   vec2 trackAt(vec2 p, out vec2 out_){
     float right=p.x-${num(STATION_X + COMING.straight)}, left=${num(STATION_X - GOING.straight)}-p.x;
@@ -42,6 +58,34 @@ export const wakeGLSL = `
     float bend=atan(q.x,q.y), r=length(q);
     out_=-vec2(right>0.?q.x:-q.x,q.y)/r;
     return vec2(right>0.?-(${num(COMING.straight)}+radius*bend):${num(GOING.straight)}+radius*bend,radius-r);
+  }
+  uniform vec2 trainMood;
+  // Lamplight on the water. \`at\` is the place along and beside the line, \`u\` how far behind the nose.
+  vec3 trainLightAt(vec2 at, float u, float long_){
+    float a=abs(at.y);
+    // From the windows, along the whole train.
+    float beside=smoothstep(-1.5,1.5,u)*(1.-smoothstep(long_-1.5,long_+1.5,u));
+    vec3 sum=vec3(1.,.50,.17)*.12*beside*exp(-max(0.,a-1.1)/2.4);
+    // From the headlamp, on the rails ahead.
+    float ahead=-u, wide=1.+.15*ahead;
+    if(ahead>0.) sum+=vec3(1.,.84,.58)*.34*exp(-ahead/17.)*smoothstep(.3,3.,ahead)*exp(-at.y*at.y/(wide*wide));
+    // From the two lanterns and the shelter of the station.
+    float here=presentAt(at.x,0.);
+    for(int i=0;i<3;i++){
+      vec2 lamp=i==0?vec2(4.6,${num(-LANTERN)}):i==1?vec2(-2.9,${num(-LANTERN)}):vec2(6.55,-2.6);
+      float d=length(at-lamp);
+      sum+=vec3(1.,.55,.20)*.12*exp(-d*d/8.)*here;
+    }
+    return sum*trainMood.x;
+  }
+  // Rings that run out from the train and the platform, as a slope along and beside the line.
+  vec2 lullSlope(vec2 at){
+    if(trainMood.y<.004) return vec2(0.);
+    vec2 q=at-vec2(0.,-.9), half_=vec2(14.,2.2), over=max(abs(q)-half_,0.);
+    float d=length(over);
+    if(d<.02 || d>26.) return vec2(0.);
+    float ring=sin(2.7*d-3.4*tide)+.5*sin(4.3*d-4.9*tide+1.3);
+    return over/d*sign(q)*ring*exp(-d/7.)*.085*trainMood.y;
   }
   // Water level, \`u\` behind the nose and \`a\` to the side: a ridge that runs outwards, and ripples in its lee.
   float ridge(float u, float a){

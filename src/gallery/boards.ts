@@ -1,12 +1,21 @@
 import type * as THREE from 'three';
 import type { Bird } from '../birds/bird';
+import type { Pose } from '../cats/cat';
 import type { Town } from '../core/town';
+import type { NightEvent } from '../environment/forecast';
 import type { WeatherKind } from '../environment/weather';
 import type { Materials } from '../render/kit';
-import { boats, flowers, gulls, pots, train, trees } from './props';
+import { boats, cats, flowers, gulls, pots, train, trees } from './props';
 import { crowns, houses, places, quarter, skies, stilts } from './towns';
 
 export type Point = [number, number, number];
+/** A cat that stays where it is put. */
+export interface Sitter {
+  place: THREE.Vector3;
+  turn: number;
+  coat: number;
+  pose: Pose;
+}
 /** One thing to look at. */
 export interface Spot {
   name: string;
@@ -14,7 +23,7 @@ export interface Spot {
   /** About how wide or tall it is. */
   size: number;
   /** For the sky: the camera, the time and the weather that show it. */
-  look?: { eye: Point; target: Point; hour: number; weather: WeatherKind };
+  look?: { eye: Point; target: Point; hour: number; weather: WeatherKind; event?: NightEvent };
   /** Seconds before or after the middle of the stop, for things of the moving train. */
   trip?: number;
   /** Seen from straight ahead instead of from above. */
@@ -27,6 +36,7 @@ export interface Board {
   spots: Spot[];
   props?: THREE.Object3D[];
   birds?: Bird[];
+  cats?: Sitter[];
   boats?: THREE.Vector3[];
   train?: boolean;
 }
@@ -56,6 +66,7 @@ export const CATEGORIES: Category[] = [
   { id: 'hoa', title: 'Hoa bồn cửa', note: '10 loài, mỗi loài 4 bồn', versions: 4, make: flowers },
   { id: 'chau', title: 'Cây chậu', note: '7 loại, mỗi loại 2 dáng', versions: 2, make: pots },
   { id: 'chim', title: 'Hải âu', note: '4 loại, bay và đậu', make: gulls },
+  { id: 'meo', title: 'Mèo', note: '4 bộ lông, 4 dáng', make: cats },
   { id: 'thuyen', title: 'Thuyền', note: '2 màu', make: boats },
   { id: 'tau', title: 'Tàu trên biển', note: 'Toa, khách, cột, nước bắn', make: train },
   { id: 'troi', title: 'Trời và thời tiết', note: '10 cảnh', make: skies },

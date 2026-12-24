@@ -44,6 +44,7 @@ export function potted(k: Kit, x: number, y: number, z: number, kind?: number) {
   k.add(new THREE.CylinderGeometry(0.25, 0.18, 0.4, 20), '#bc6245', { p: [x, y + 0.2, z] });
   k.add(new THREE.CylinderGeometry(0.28, 0.27, 0.08, 20), '#d07a55', { p: [x, y + 0.38, z] });
   k.add(new THREE.CylinderGeometry(0.235, 0.235, 0.02, 16), '#593f32', { p: [x, y + 0.415, z] });
+  k.stands([x, y, z], 0.3);
   k.plant('pot', [x, y + 0.42, z], kind);
 }
 
@@ -61,6 +62,7 @@ export function terrace(k: Kit) {
   k.box(S + 0.08, 0.17, S + 0.08, [0, 0.07, 0], C.cream);
   k.box(S - 0.12, 0.06, S - 0.12, [0, 0.17, 0], '#ca9070');
   railing(k);
+  k.nook([0.62, 0.2, 0.42], 'lie');
   for (const x of [-1.05, 1.05]) {
     potted(k, x, 0.185, -0.99);
     planter(k, x, 0.32, 1.22);

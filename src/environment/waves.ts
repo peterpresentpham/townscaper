@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { rng } from '../render/kit';
+import { BEARING } from './wind';
 
 const PIXELS = 512,
   COUNT = 56;
 /** World units covered by one tile of the picture. */
 export const WAVE_TILE = 26;
-/** Main direction of the wind, and how far single waves stray from it, in radians. */
-const WIND = 0.65,
-  SPREAD = 1.7;
+/** How far single waves stray from the direction of the wind, in radians. */
+const SPREAD = 1.7;
+/** Waves that a boat rides on have fewer crests than this across the tile. Shorter ones only slap its side. */
+const CARRIES = 14;
 /** Units per second squared. Long waves run faster than short ones, as on real water. */
 const GRAVITY = 5.5;
 
@@ -34,7 +36,7 @@ export function createWaves(renderer: THREE.WebGLRenderer) {
     height = 0;
   for (let n = 0; n < COUNT; n++) {
     const length = 2.2 * Math.pow(17, (n + random()) / COUNT),
-      turn = WIND + (random() + random() - 1) * SPREAD * (0.7 + 0.6 * (n / COUNT));
+      turn = BEARING + (random() + random() - 1) * SPREAD * (0.7 + 0.6 * (n / COUNT));
     const x = Math.round(length * Math.cos(turn)),
       z = Math.round(length * Math.sin(turn)) || 1;
     const k = (2 * Math.PI * Math.hypot(x, z)) / WAVE_TILE,
@@ -75,8 +77,23 @@ export function createWaves(renderer: THREE.WebGLRenderer) {
   });
   const quad = new FullScreenQuad(material);
   let drawn = NaN;
+  const even = material.uniforms.even.value as THREE.Vector2,
+    carrying = waves.flatMap((w, n) => (Math.hypot(w.x, w.y) < CARRIES ? [[w, sizes[n]] as const] : []));
   return {
     texture: target.texture,
+    /** The long waves at one place, for what floats there. x, z: slope, y: height, each about -1 to 1. */
+    swell(x: number, z: number, seconds: number, out: THREE.Vector3) {
+      out.set(0, 0, 0);
+      const step = (2 * Math.PI) / WAVE_TILE;
+      for (const [w, size] of carrying) {
+        const turn = step * (w.x * x + w.y * z) - w.z * seconds + w.w,
+          slope = size * step * Math.cos(turn);
+        out.x += slope * w.x;
+        out.z += slope * w.y;
+        out.y += size * Math.sin(turn);
+      }
+      return out.set(out.x * even.x, out.y * even.y, out.z * even.x);
+    },
     update(seconds: number) {
       if (drawn === seconds) return;
       drawn = material.uniforms.seconds.value = seconds;

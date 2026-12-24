@@ -4,6 +4,7 @@ import { C } from '../building/pieces';
 import { S, hash } from '../core/grid';
 import type { Town } from '../core/town';
 import { waterline } from './sea';
+import { gustAt, wind } from './wind';
 
 export function dinghy(mats: Materials, index: number) {
   const k = new Kit(60 + index);
@@ -35,6 +36,12 @@ export function dinghy(mats: Materials, index: number) {
   boat.children.forEach((m) => (m.castShadow = false));
   return boat;
 }
+
+/** How far the waves tilt a boat and lift it, in radians and units, in a calm and in a storm. */
+const RIDE = { calm: 0.045, storm: 0.13 };
+/** How far a storm leans it over by its sail, in radians. */
+const SAIL = 0.2;
+type Swell = (x: number, z: number, seconds: number, out: THREE.Vector3) => THREE.Vector3;
 
 export function createHarbor(scene: THREE.Scene, mats: Materials) {
   const boats = Array.from({ length: 3 }, (_, n) => ({ mesh: dinghy(mats, n), angle: 0 }));
@@ -78,11 +85,24 @@ export function createHarbor(scene: THREE.Scene, mats: Materials) {
     }
     return boats.filter((b) => b.mesh.visible).map((b) => b.mesh.position);
   }
-  function animate(t: number) {
+  const wave = new THREE.Vector3();
+  /** Boats ride the waves of the sea, and lean away from the wind. */
+  function animate(t: number, swell: Swell) {
+    const { x, y, z: force } = wind.value,
+      high = RIDE.calm + (RIDE.storm - RIDE.calm) * force;
     boats.forEach(({ mesh, angle }, j) => {
-      const u = t * 1.73 + j * 3;
-      mesh.position.y = waterline + Math.sin(u) * 0.049;
-      mesh.rotation.set(0.045 * Math.cos(u), angle + 0.087 * Math.sin(u * 0.38), 0.062 * Math.sin(u * 1.27), 'YXZ');
+      if (!mesh.visible) return;
+      const { position } = mesh;
+      swell(position.x, position.z, t, wave);
+      position.y = waterline + 0.55 * high * wave.y;
+      const turn = angle + (0.06 + 0.08 * force) * Math.sin(0.62 * t + 3 * j),
+        sin = Math.sin(turn),
+        cos = Math.cos(turn),
+        push = SAIL * force * (0.4 + 0.9 * gustAt(position.x, position.z));
+      // The slope of the water and the push on the sail, along the keel and across it.
+      const along = high * (wave.x * sin + wave.z * cos) - 0.3 * push * (x * sin + y * cos),
+        across = high * (wave.x * cos - wave.z * sin) - push * (x * cos - y * sin);
+      mesh.rotation.set(-along, turn, across, 'YXZ');
     });
   }
   return { layout, animate };

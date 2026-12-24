@@ -134,7 +134,7 @@ export function createStars(scene: THREE.Scene, clouds: Clouds, shared: Record<s
         // The dust stays on the band and round its heart. All others may stand anywhere along it.
         float turn=starShuffle.x*(1.-light.z);
         vec3 place=vec3(mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*position.xy,position.z)*vec3(1.,starShuffle.yz);
-        vec3 s=starFrame*place, d=intoPicture(s);
+        vec3 s=starFrame*place, d=intoPicture(s,light.z);
         float h=s.y, shy=1.-smoothstep(.08,.6,h);
         // Air near the horizon dims, reddens and shakes the light.
         float power=light.x*mix(3.9,6.4,galaxy)*smoothstep(.0,.26,h)*(1.-.35*shy)*mix(1.,.34*galaxy,light.z);

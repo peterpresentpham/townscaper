@@ -1,5 +1,5 @@
-import { between, chance, filter, gain, pan, toBuffer, type Samples, type Stage } from './stage';
-import { order } from './workshop';
+import { between, chance, filter, gain, pan, type Samples, type Stage } from './stage';
+import { keep } from './workshop';
 
 /**
  * One cry, measured from recordings of herring gulls: its pitch along the way, how strong each overtone is, and
@@ -122,17 +122,8 @@ export function sing(sampleRate: number, name: CryName): Samples {
   }
   return [data];
 }
-/** Every cry is sung a few times and kept, as singing takes a moment. */
+/** Every cry is sung this many times. */
 const TAKES = 3;
-const sung = new WeakMap<BaseAudioContext, Map<string, Promise<AudioBuffer>>>();
-function take(ctx: BaseAudioContext, name: CryName) {
-  let all = sung.get(ctx);
-  if (!all) sung.set(ctx, (all = new Map()));
-  const key = name + Math.floor(chance() * TAKES);
-  let buffer = all.get(key);
-  if (!buffer) all.set(key, (buffer = order('sing', ctx.sampleRate, name).then((made) => toBuffer(ctx, made))));
-  return buffer;
-}
 
 /** What a gull may say. */
 export type Call = 'kyow' | 'long' | 'chuckle';
@@ -155,7 +146,7 @@ export function cry(stage: Stage, out: AudioNode, t: number, side: number, loud:
       speed = voice * pitch * between(0.985, 1.015);
     source.playbackRate.value = speed;
     source.connect(gain(ctx, loud * strength, to));
-    void take(ctx, name).then((buffer) => {
+    void keep(ctx, TAKES, 'sing', name).then((buffer) => {
       source.buffer = buffer;
       source.start(Math.max(start, ctx.currentTime));
     });

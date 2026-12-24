@@ -5,8 +5,8 @@ import { LANGUAGES } from '../../src/ui/words.ts';
 
 const page = readFileSync('index.html', 'utf8');
 const asked = new Set([...page.matchAll(/data-(?:text|title|label)="(\w+)"/g)].map((m) => m[1]));
-// ui.ts picks this one on touch screens.
-asked.add('hintTouch');
+// main.ts gives this one to the canvas.
+asked.add('canvas');
 const [first, ...others] = Object.values(LANGUAGES);
 assert.deepEqual([...asked].sort(), Object.keys(first.page).sort());
 for (const words of others) {

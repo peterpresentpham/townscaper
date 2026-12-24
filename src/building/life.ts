@@ -127,6 +127,8 @@ export function quayside(k: Kit, town: Town, i: number, d: number) {
   const water = town.at(i, d);
   // On the railing, between two posts.
   if (hash(i, d, 62) < 0.4) k.perch([0.36, 0.496, 0.13]);
+  // Behind the railing, clear of the lamp and the bench.
+  if (hash(i, d, 81) < 0.5) k.nook([-0.85, 0, -0.22], 'sit', [1.25, 0, -0.22]);
   if (!town.has(i, 0) && hash(i, d, 61) < 0.36) streetLamp(k, -1.25, -0.3);
   if (water?.t === 'water' && !water.rooms.length && hash(i, d, 63) < 0.17)
     for (const [x, z, high] of [
@@ -143,6 +145,7 @@ function streetLamp(k: Kit, x: number, z: number) {
   k.add(new THREE.CylinderGeometry(0.135, 0.09, 0.27, 6), '#ffe5aa', { p: [x, 2.05, z], glow: true });
   k.add(new THREE.ConeGeometry(0.2, 0.17, 6), C.iron, { p: [x, 2.27, z] });
   k.add(new THREE.SphereGeometry(0.035, 6, 5), C.iron, { p: [x, 2.38, z] });
+  k.stands([x, 0, z], 0.2);
   k.lamp([x, 1.95, z + 0.25]);
   k.perch([x, 2.412, z]);
 }

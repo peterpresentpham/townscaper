@@ -135,6 +135,8 @@ export function createSoundPanel(root: HTMLElement) {
       thunder: 'sấm',
       gulls: 'hải âu',
       train: 'tàu',
+      bells: 'chuông',
+      quay: 'bến đêm',
     };
     const text = Object.entries(names)
       .map(([part, name]) => `${name} ${percent(desk.levels[part as keyof typeof names])}`)

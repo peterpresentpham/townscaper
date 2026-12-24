@@ -7,6 +7,8 @@ import { presence } from './passing';
 import { HIPS, shadows } from './passengers';
 import { onPlatform, PLATFORM } from './station';
 import { CAR, Y } from './style';
+import { buildUmbrella } from './umbrella';
+import type { Materials } from '../render/kit';
 
 interface Walk {
   who: Figure;
@@ -52,6 +54,11 @@ const WALKS: Walk[] = [
     looks: -2.85,
   },
 ];
+/** Colours of their umbrellas. Rain heavier than this opens them. */
+const UMBRELLAS = ['#8f2f2c', '#22566b'],
+  RAIN = 0.12;
+/** Where the handle is, seen from the hips: beside and in front of the chest. */
+const HAND = new THREE.Vector3(0.17, 0.42, 0.2);
 /** Somebody has been waiting on the bench in the shelter all along. */
 const WAITING: Guest = {
   who: 'elder',
@@ -97,9 +104,14 @@ export function walkAt({ leaves, way, looks }: Walk, t: number) {
 }
 
 /** The travellers on the platform. */
-export function createAlighting(scene: THREE.Scene, around: Surroundings, town: THREE.Material) {
-  const paints = ALIGHTING.map(() => ghostPaint(around, town, true)),
+export function createAlighting(scene: THREE.Scene, around: Surroundings, mats: Materials) {
+  const paints = ALIGHTING.map(() => ghostPaint(around, mats.solid, true)),
     people: THREE.Object3D[] = [];
+  const umbrellas = UMBRELLAS.map((tone) => buildUmbrella(mats, tone));
+  for (const umbrella of umbrellas) {
+    umbrella.visible = false;
+    scene.add(umbrella);
+  }
   return {
     /** Takes the figures once they have been modelled. */
     board(pairs: Pair[]) {
@@ -113,7 +125,9 @@ export function createAlighting(scene: THREE.Scene, around: Surroundings, town: 
     mirror(on: boolean) {
       for (const paint of paints) paint.mirror(on);
     },
-    update(trip: number | null, seconds: number) {
+    /** `rain` runs from 0 to 1. */
+    update(trip: number | null, seconds: number, rain: number) {
+      for (const umbrella of umbrellas) umbrella.visible = false;
       // They come and go together with the station they stand on.
       const there = trip === null ? 0 : presence(0);
       people.forEach((person, n) => {
@@ -133,6 +147,13 @@ export function createAlighting(scene: THREE.Scene, around: Surroundings, town: 
         person.position.set(...onPlatform(x, floor + HIPS * walk.size, z));
         person.rotation.y = turn;
         paint.gait.value.set(stride, speed);
+        // Opened on the way out of the door.
+        const open = THREE.MathUtils.smoothstep(out, 0.35, 1) * THREE.MathUtils.smoothstep(rain, RAIN / 2, RAIN * 2);
+        const umbrella = umbrellas[n];
+        umbrella.visible = open > 0.01;
+        umbrella.position.copy(HAND).multiplyScalar(walk.size).applyEuler(person.rotation).add(person.position);
+        umbrella.rotation.set(0.05 * Math.sin(stride), turn, -0.07 + 0.03 * Math.sin(seconds * 1.3 + n), 'YXZ');
+        umbrella.scale.set(0.12 + 0.88 * open, 1, 0.12 + 0.88 * open);
       });
     },
   };

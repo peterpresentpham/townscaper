@@ -26,6 +26,7 @@ export async function prepare() {
   const ctx = open(),
     made = await order('basics', ctx.sampleRate);
   stage ??= buildStage(ctx, guard(ctx, speaker), made);
+  return ctx;
 }
 
 /** Browsers only allow sound after a click or a key. Call this from one. */

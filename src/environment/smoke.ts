@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { hash } from '../core/grid';
+import { gustGLSL, wind } from './wind';
 
 /** Chimneys that can smoke at once, and the puffs that follow each other out of one. */
 const CHIMNEYS = 48,
@@ -14,7 +15,7 @@ export function createSmoke(scene: THREE.Scene) {
   const roots = new THREE.InstancedBufferAttribute(new Float32Array(CHIMNEYS * PUFFS * 4), 4);
   geometry.setAttribute('root', roots);
   geometry.instanceCount = 0;
-  const uniforms = { seconds: { value: 0 }, tint: { value: new THREE.Color() }, strength: { value: 1 } };
+  const uniforms = { wind, seconds: { value: 0 }, tint: { value: new THREE.Color() }, strength: { value: 1 } };
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -22,15 +23,18 @@ export function createSmoke(scene: THREE.Scene) {
     vertexShader: `
       attribute vec4 root;
       uniform float seconds;
+      uniform vec4 wind;
       varying vec2 at;
       varying float life;
+      ${gustGLSL}
       void main(){
         at=position.xy*2.;
         life=fract(seconds*.085+root.w);
         vec3 p=root.xyz;
-        p.y+=1.9*life;
-        p.x+=.95*life*life+.1*sin(5.*life+root.x+.4*seconds);
-        p.z+=.35*life*life+.08*sin(4.*life+root.z);
+        // The harder it blows, the lower and the longer the plume.
+        p.y+=1.9*life*(1.-.45*wind.z);
+        p.xz+=wind.xy*(.7+2.4*wind.z*(.6+.8*gustAt(root.xz)))*life*life;
+        p.xz+=vec2(.1*sin(5.*life+root.x+.4*seconds),.08*sin(4.*life+root.z));
         vec4 eye=viewMatrix*vec4(p,1.);
         eye.xy+=position.xy*(.2+.75*life);
         gl_Position=projectionMatrix*eye;

@@ -19,5 +19,8 @@ export default defineConfig({
   plugins: [seo],
   // The browser tests and the docs use this port too, so fail instead of moving to another one.
   server: { port: 3002, strictPort: true },
-  build: { chunkSizeWarningLimit: 900, rollupOptions: { input: ['index.html', 'gallery.html'] } },
+  build: {
+    chunkSizeWarningLimit: 900,
+    rollupOptions: { input: ['index.html', 'vi/index.html', 'en/index.html', 'gallery.html'] },
+  },
 });

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Bone, HIP, LOOKS, SHOULDER, WRIST, ZONES, plumage } from './plumage';
+import { Bone, HIP, LOOKS, SHOULDER, WRIST, ZONES } from './plumage';
 
 /** How one gull holds itself. Angles are in radians. */
 export interface Pose {
@@ -39,6 +39,8 @@ const vec = (v: THREE.Vector3) =>
     .toArray()
     .map((n) => n.toFixed(4))
     .join(',')})`;
+/** How far up and back the head goes when the neck stands upright. */
+const NECK = { up: 0.07, back: 0.052 };
 const skeleton = `
   attribute vec4 part, wingPose, bodyPose, manner;
   uniform vec3 colours[${ZONES * LOOKS.length}];
@@ -52,7 +54,7 @@ const skeleton = `
       if(w<=0.) return;
       vec3 neck=vec3(0.,.03,.185);
       mat3 turn=aboutY(w*bodyPose.x)*aboutX(w*bodyPose.y);
-      p=neck+turn*(p-neck)+w*manner.y*vec3(0.,.062,-.062);
+      p=neck+turn*(p-neck)+w*manner.y*vec3(0.,${NECK.up},${-NECK.back});
       n=turn*n;
     }else if(part.x<${Bone.Wing}.5){
       if(wingPose.w>.62){ p=vec3(0.); return; }
@@ -128,8 +130,7 @@ function gullMaterial() {
 }
 
 /** All gulls of one level of detail, in one draw call. */
-export function gullBatch(scene: THREE.Scene, count: number, near: boolean) {
-  const geometry = plumage(near);
+export function gullBatch(scene: THREE.Scene, count: number, geometry: THREE.BufferGeometry) {
   const attribute = (name: string) => {
     const a = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
     a.setUsage(THREE.DynamicDrawUsage);

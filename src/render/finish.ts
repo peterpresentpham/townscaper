@@ -1,4 +1,5 @@
 import { waterline } from '../environment/sea';
+import { hazeGLSL } from '../railway/passing';
 import { createBloom } from './bloom';
 import { createCalm, TILE } from './calm';
 import { createCreases, creasesGLSL, REACH, spreadGLSL } from './creases';
@@ -16,10 +17,13 @@ export const CANVAS: THREE.WebGLRendererParameters = {
   powerPreference: 'high-performance',
 };
 
+/** On screens with fewer pixels to the inch than this, edges get twice the samples: there every step shows. */
+const DENSE = 1.5;
+
 // Dùng lại chiều sâu của cảnh để vẽ viền và bóng ở các khe, không dựng lại phố.
 export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
   const target = new THREE.WebGLRenderTarget(1, 1, {
-    samples: 2,
+    samples: devicePixelRatio < DENSE ? 4 : 2,
     depthTexture: new THREE.DepthTexture(1, 1),
     type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType,
   });
@@ -69,6 +73,7 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
       uniform vec2 pixel;
       ${creasesGLSL}
       ${spreadGLSL}
+      ${hazeGLSL}
       void main(){
         float far = farPlane();
         backdrop = .8 * far;
@@ -111,6 +116,10 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
         vec3 c = painted.rgb;
         // Spray, and things not quite there yet, leave less than 1: ink and shade fade with it.
         float inked = clamp(painted.a, 0., 1.);
+        // At an edge the picture mixes in the full strength of what lies behind. So where the train melts into
+        // the haze, ask its place too, or a drawing of thin lines would stay behind.
+        vec3 sight=(inverseProjection*vec4(vUv*2.-1.,1.,1.)).xyz;
+        inked=min(inked,1.-hazeAt(eye[3].xyz+mat3(eye)*(sight/-sight.z)*raw));
         shade *= inked;
         if(high && closeUp>0.){
           vec3 crossSum=texture2D(paint,vUv+vec2(pixel.x,0.)).rgb+texture2D(paint,vUv-vec2(pixel.x,0.)).rgb

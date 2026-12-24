@@ -1,10 +1,9 @@
 import * as THREE from 'three';
+import { auroraGLSL, createAurora } from './aurora';
+import { createMeteors, meteorsGLSL } from './meteors';
 import { milkyWayGLSL, type MilkyWay } from './milkyWay';
 import { aimLens, facing, halfAcross, nightLensGLSL } from './nightLens';
 
-/** Quiet time between shooting stars, and how long one lasts, in seconds. */
-const GAP: [number, number] = [9, 26];
-const STREAK = 0.9;
 /** How often the Milky Way comes out, and the most nights in a row without it. */
 const GALAXY_ODDS = 0.2,
   LONGEST_WAIT = 3;
@@ -21,16 +20,14 @@ const POLE = new THREE.Vector3(0.75, 0.5, 0.43).normalize();
 const TURN = 0.0014;
 /** The column hardly turns at all, so that it keeps its place until morning. */
 const COLUMN_TURN = 0.0002;
-/** The column lets the view turn this far away from it, then comes along, so it is never out of sight. */
-const LEASH = 0.15;
 
-/** The moon, the Milky Way and shooting stars. The stars themselves are in stars.ts. */
+/** The moon, the Milky Way, shooting stars and northern lights. The stars themselves are in stars.ts. */
 export const nightGLSL = `
-  uniform float streakAge;
-  uniform vec3 streakFrom, streakTo;
   uniform mat3 starFrame;
   ${nightLensGLSL}
   ${milkyWayGLSL}
+  ${meteorsGLSL}
+  ${auroraGLSL}
   // s is a place in the sky, already seen through the lens.
   vec3 galaxyAt(vec3 s){
     if(galaxy<.004) return vec3(0.);
@@ -55,14 +52,6 @@ export const nightGLSL = `
     halo*=smoothstep(.9,.98,along)*(1.-.9*galaxy);
     return mix(halo,face,1.-smoothstep(.97,1.03,r));
   }
-  vec3 streakAt(vec3 d){
-    if(streakAge<=0.||streakAge>=1.) return vec3(0.);
-    vec3 path=streakTo-streakFrom;
-    float along=dot(d-streakFrom,path)/dot(path,path), head=1.25*streakAge;
-    float off=length(d-streakFrom-path*along);
-    float tail=smoothstep(head-.42,head,along)*step(along,head)*step(0.,along);
-    return vec3(1.1,1.25,1.5)*tail*tail*exp(-off*off*900000.)*sin(3.14159*streakAge)*1.8;
-  }
 `;
 
 // eslint-disable-next-line no-restricted-properties -- passing lights in the sky never shape the town
@@ -76,32 +65,30 @@ export interface NightPlan {
   varied: boolean;
 }
 export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
+  const meteors = createMeteors(chance),
+    lights = createAurora();
   const uniforms = {
     nightLens: { value: new THREE.Vector3(0, 1, 1) },
+    nightView: { value: 0 },
     milkyWay: { value: milkyWay.texture },
     galaxy: { value: 0 },
     starFrame: { value: new THREE.Matrix3() },
     /** Moves the stars about in that frame: a turn round its pole, and which sides are swapped. */
     starShuffle: { value: new THREE.Vector3(0, 1, 1) },
-    streakAge: { value: 0 },
-    streakFrom: { value: new THREE.Vector3(1, 0, 0) },
-    streakTo: { value: new THREE.Vector3(0, 0, 1) },
+    ...meteors.uniforms,
+    ...lights.uniforms,
   };
   /** The frame of the Milky Way: x at its heart, y along the band, z at its pole. */
   const home = new THREE.Matrix4();
   const heart = new THREE.Vector3(),
     along = new THREE.Vector3();
-  const turned = new THREE.Matrix4(),
-    swing = new THREE.Matrix4();
-  let left = GAP[0],
-    last = 0,
+  const turned = new THREE.Matrix4();
+  let last = 0,
     dark = false,
     clear = false,
     waited = 0,
     start = 0,
-    turn = TURN,
-    raisedAt = 0,
-    follow = 0;
+    turn = TURN;
 
   /** The foot stands `aside` of this bearing, to the right if that is more than 0. The column leans inwards. */
   function raise(bearing: number, column: typeof COLUMN, aside: number) {
@@ -129,22 +116,33 @@ export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
       uniforms.starShuffle.value.set(chance() * 2 * Math.PI, side(), side());
     }
     raise(bearing, column, column.aside * half * side());
-    raisedAt = follow = bearing;
+    uniforms.nightLens.value.x = bearing;
     turn = clear ? COLUMN_TURN : TURN;
     // Other nights show another part of the sky.
     start = seconds - (clear || !varied ? 0 : (chance() * 2 * Math.PI) / TURN);
   }
   return {
     uniforms,
+    /** Whether the Milky Way comes out this night. Known from nightfall on. */
+    get galaxyTonight() {
+      return clear && dark;
+    },
     /** Another Milky Way at once, as if a new night began. */
     renew() {
       milkyWay.renew();
       dark = false;
     },
-    update(seconds: number, night: number, camera: THREE.PerspectiveCamera) {
+    /** `events` are the rare things a night may bring, each from 0 to 1. */
+    update(
+      seconds: number,
+      night: number,
+      camera: THREE.PerspectiveCamera,
+      events: { aurora: number; meteors: number },
+    ) {
       const dt = Math.min(0.1, Math.max(0, seconds - last));
       last = seconds;
-      const help = aimLens(uniforms.nightLens.value, camera);
+      aimLens(uniforms.nightLens.value, camera);
+      uniforms.nightView.value = facing(camera);
       if (!dark && night > 0.02) {
         dark = true;
         nightfall(seconds, facing(camera), halfAcross(uniforms.nightLens.value, camera));
@@ -155,31 +153,17 @@ export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
         // By day nobody sees it, so there is time to paint the next one.
         if (clear) milkyWay.renew();
       } else if (!dark) milkyWay.work();
+      // Northern lights have the sky to themselves.
       const wanted = clear && dark ? night : 0,
         { galaxy } = uniforms;
-      galaxy.value += THREE.MathUtils.clamp(wanted - galaxy.value, -dt * 0.12, dt * 0.12);
-      if (clear && help > 0) {
-        const away = facing(camera) - follow,
-          off = Math.atan2(Math.sin(away), Math.cos(away)),
-          leash = LEASH / help;
-        follow += off - THREE.MathUtils.clamp(off, -leash, leash);
-      }
+      galaxy.value += THREE.MathUtils.clamp(wanted * (1 - events.aurora) - galaxy.value, -dt * 0.12, dt * 0.12);
       turned.makeRotationAxis(POLE, (seconds - start) * turn).multiply(home);
-      turned.premultiply(swing.makeRotationY(raisedAt - follow));
       uniforms.starFrame.value.setFromMatrix4(turned);
 
-      left -= dt;
-      if (left <= 0 && night > 0.8) {
-        left = GAP[0] + chance() * (GAP[1] - GAP[0]) + STREAK;
-        const round = chance() * Math.PI * 2,
-          up = 0.18 + chance() * 0.35;
-        pointAt(round, up, uniforms.streakFrom.value);
-        pointAt(round + (chance() < 0.5 ? -1 : 1) * (0.12 + 0.12 * chance()), up * 0.55, uniforms.streakTo.value);
-        uniforms.streakAge.value = 0.001;
-      } else if (uniforms.streakAge.value > 0) {
-        uniforms.streakAge.value += dt / STREAK;
-        if (uniforms.streakAge.value >= 1) uniforms.streakAge.value = 0;
-      }
+      const bearing = facing(camera);
+      lights.update(events.aurora * night, bearing);
+      const inView = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+      meteors.update(dt, night, events.meteors, bearing, inView);
     },
   };
 }

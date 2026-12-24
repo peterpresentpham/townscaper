@@ -2,6 +2,7 @@ import { C } from '../building/pieces';
 import { crownOf, type Crown } from '../building/towers';
 import { cellAt, hash } from '../core/grid';
 import { Town } from '../core/town';
+import type { NightEvent } from '../environment/forecast';
 import type { WeatherKind } from '../environment/weather';
 import type { Board, Spot, Wish } from './boards';
 
@@ -142,11 +143,11 @@ export function quarter({ irregular }: Wish): Board {
 }
 
 const LOW: Pick<NonNullable<Spot['look']>, 'eye' | 'target'> = { eye: [4, -0.75, 74], target: [-5, 13, 0] };
-const sky = (name: string, hour: number, weather: WeatherKind = 'clear'): Spot => ({
+const sky = (name: string, hour: number, weather: WeatherKind = 'clear', event?: NightEvent): Spot => ({
   name,
   at: [-6, 2, 0],
   size: 17,
-  look: { ...LOW, hour, weather },
+  look: { ...LOW, hour, weather, event },
 });
 export function skies(wish: Wish): Board {
   return {
@@ -157,8 +158,11 @@ export function skies(wish: Wish): Board {
       sky('Giữa trưa', 12),
       sky('Hoàng hôn', 18),
       sky('Đêm và Ngân Hà', 23),
+      sky('Mưa sao băng', 22, 'clear', 'meteors'),
+      sky('Cực quang', 22, 'clear', 'aurora'),
       sky('Nhiều mây', 10, 'cloudy'),
       sky('Mưa', 14, 'rain'),
+      sky('Mưa bóng mây', 16.5, 'sunshower'),
       sky('Giông, sấm chớp', 15, 'storm'),
       sky('Sương mù', 8, 'fog'),
       sky('Tuyết', 11, 'snow'),

@@ -1,3 +1,5 @@
+import type { Footprint } from '../render/contact';
+import { wind } from '../environment/wind';
 import * as THREE from 'three';
 import { waterline } from '../environment/sea';
 import { rng } from '../render/kit';
@@ -6,6 +8,7 @@ import { gullBatch } from './gull';
 import { chooseGate, glidePath, type Perch } from './landing';
 import { angleTo, moveBody, turnTo } from './motion';
 import { LOOKS, STANDING } from './plumage';
+import { loadGulls } from './sculpted';
 import { createSkyline } from './skyline';
 
 const V = THREE.Vector3;
@@ -23,20 +26,33 @@ const STARTLE = 5.1;
 const RESTING = 0.45;
 /** Middle of the body above the water while swimming. */
 const FLOAT = 0.045;
+/** Units a second by which a storm carries off a bird in the air, and the force of the wind that counts as fresh. */
+const DRIFT = 1.3,
+  FRESH = 0.3;
+/** Stands for the cell of a perch outside the town. */
+const GUEST = 1e6;
 /** Wider than this on screen, in pixels, a bird is drawn with every feather. */
 const CLOSE = 70;
 
-export function createFlock(scene: THREE.Scene) {
+/** `onReady` is called once the birds can be seen. */
+export function createFlock(scene: THREE.Scene, onReady: () => void) {
   const sizes = LOOKS.map((l) => l.size);
   const birds = Array.from({ length: FLOCK_SIZE }, (_, i) => newBird(i, sizes));
-  const near = gullBatch(scene, FLOCK_SIZE, true),
-    far = gullBatch(scene, FLOCK_SIZE, false);
+  // They think and move from the start, and show as soon as their shape has arrived.
+  let near: ReturnType<typeof gullBatch> | undefined, far: typeof near;
+  void loadGulls().then((shape) => {
+    near = gullBatch(scene, FLOCK_SIZE, shape.near);
+    far = gullBatch(scene, FLOCK_SIZE, shape.far);
+    onReady();
+  });
   const random = rng(8117);
   const skyline = createSkyline(waterline);
   const center = new V(),
     size = new V(),
     before = new V();
   let perches: Perch[] = [],
+    /** Places that are only there for a while, such as the poles beside the train. */
+    guests: Perch[] = [],
     boats: THREE.Vector3[] = [];
   let active = false,
     ceiling = 0,
@@ -208,6 +224,12 @@ export function createFlock(scene: THREE.Scene) {
     pace -= 0.45 * b.climb;
     b.speed = damp(b.speed, clamp(pace, 2.6, 7), 1.5, dt);
     b.velocity.set(b.speed * Math.sin(b.rotation.y), b.climb, b.speed * Math.cos(b.rotation.y));
+    // Birds up in the air are carried along by the wind.
+    if (b.mode === 'soar' || b.mode === 'cruise') {
+      const { x, y, z } = wind.value;
+      b.velocity.x += DRIFT * z * x;
+      b.velocity.z += DRIFT * z * y;
+    }
     b.pos.addScaledVector(b.velocity, dt);
     // Never through a roof, not even one that has just been built.
     if (b.pos.y < here + 0.35) b.pos.y = Math.min(here + 0.35, b.pos.y + 5 * dt);
@@ -233,7 +255,10 @@ export function createFlock(scene: THREE.Scene) {
         b.pos.set(spot.x, spot.y + restingHeight(b) + 0.022 * Math.sin(1.9 * time + 2 * i), spot.z);
         b.rotation.z = 0.05 * Math.sin(1.4 * time + i);
       } else {
+        const { x, y, z } = wind.value;
         if (facing !== undefined) b.turning = clamp(3 * angleTo(b.rotation.y, facing), -2.4, 2.4);
+        // In a fresh wind a gull turns its bill into it.
+        else if (z > FRESH) b.turning = clamp(2 * angleTo(b.rotation.y, Math.atan2(-x, -y)), -1.2, 1.2);
         else b.turning = 0;
         b.rotation.y += b.turning * dt;
         b.pos.copy(spot);
@@ -320,7 +345,7 @@ export function createFlock(scene: THREE.Scene) {
         const now =
           b.perch.cell < 0
             ? skyline.at(b.perch.spot.x, b.perch.spot.z) <= waterline && b.perch
-            : perches.find((p) => p.spot.distanceToSquared(b.perch!.spot) < 0.01);
+            : [...perches, ...guests].find((p) => p.spot.distanceToSquared(b.perch!.spot) < 0.01);
         if (now) b.perch = now;
         else {
           const sat = resting(b);
@@ -346,16 +371,40 @@ export function createFlock(scene: THREE.Scene) {
       for (const b of birds) {
         const pixels =
           (innerHeight * camera.projectionMatrix.elements[5] * 0.72) / Math.max(0.1, b.pos.distanceTo(camera.position));
-        (pixels > CLOSE ? near : far).add(b.pos, b.rotation, b.look, b.size, b.pose);
+        (pixels > CLOSE ? near : far)?.add(b.pos, b.rotation, b.look, b.size, b.pose);
       }
     }
-    near.flush();
-    far.flush();
+    near?.flush();
+    far?.flush();
   }
   return {
     birds,
     layout,
     animate,
+    /** Where birds stand on something solid, for the shade at their feet. */
+    landed: (): Footprint[] =>
+      birds.flatMap((b) =>
+        b.mode === 'perched' && b.perch!.cell >= 0
+          ? [{ spot: b.perch!.spot, wide: 0.02, deep: 0.16 * b.size, turn: b.rotation.y }]
+          : [],
+      ),
+    /** Calls the nearest birds in the air to places that will soon be gone again. */
+    invite(spots: THREE.Vector3[]) {
+      guests = spots.map((spot, n) => ({ cell: GUEST, spot, facing: 1.2 * n }));
+      for (const perch of guests) {
+        const free = birds.filter((b) => !b.perch && b.burst <= 0);
+        const b = free.sort((p, q) => p.pos.distanceTo(perch.spot) - q.pos.distanceTo(perch.spot))[0];
+        if (!b) return;
+        headFor(b, perch);
+        // It is a long way out to sea.
+        b.timer = 40;
+      }
+    },
+    /** Those places are about to go: up and away. */
+    dismiss(from: THREE.Vector3) {
+      for (const b of birds) if (b.perch?.cell === GUEST) takeoff(b, from);
+      guests = [];
+    },
     /** Sends up the birds near a point. */
     scatter(point: THREE.Vector3) {
       for (const b of birds) if (b.pos.distanceTo(point) < STARTLE) takeoff(b, point);

@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import { DAY_LENGTH } from '../../src/environment/daylight.ts';
 import { MAP_SIZE } from '../../src/core/config.ts';
 import { S } from '../../src/core/grid.ts';
-import { ARRIVALS, TRIP, createTimetable, placeAt, speedAt, stirAt } from '../../src/railway/timetable.ts';
+import {
+  ARRIVALS,
+  EVERY,
+  NOTICE,
+  ROUND,
+  TRIP,
+  calmAt,
+  createTimetable,
+  placeAt,
+  speedAt,
+  stirAt,
+} from '../../src/railway/timetable.ts';
 import { TRACK_REACH, alongAt, spotAt } from '../../src/railway/track.ts';
 
 // The train moves without a jolt, stands still at the station, and starts and ends far out in the haze.
@@ -15,6 +26,8 @@ for (let t = -TRIP; t < TRIP; t += step) {
 assert.equal(placeAt(0), 0);
 // The water still moves when the train has just stopped, and is calm before it leaves.
 assert(stirAt(-4) > 0.02 && stirAt(4) === 0 && stirAt(TRIP) > 0.99);
+// No wake is left to be cut off when the train is taken away.
+assert(calmAt(TRIP) === 0 && calmAt(-TRIP) === 0 && calmAt(0) === 1 && calmAt(TRIP - 0.1) < 0.01);
 const half = 14;
 for (const end of [placeAt(-TRIP) + half, placeAt(TRIP) - half]) {
   const { x, z } = spotAt(end);
@@ -29,22 +42,41 @@ for (let s = -TRACK_REACH; s < TRACK_REACH; s++) {
   assert(Math.abs(Math.hypot(a.x - b.x, a.z - b.z) - 1) < 0.01 && Math.abs(a.turn - b.turn) < 0.01);
 }
 
-// Two trips in a day, however the frames fall. None when the time of day stands still.
+// One trip every few days, by night and in the morning in turn, however the frames fall. None when time stands still.
 for (const frame of [1 / 60, 0.7]) {
-  const table = createTimetable();
-  let trips = 0,
-    was = false;
-  for (let t = 0; t < DAY_LENGTH * 3; t += frame) {
-    table.update(frame, ((t / DAY_LENGTH) * 24 + 1) % 24);
+  const table = createTimetable(),
+    /** Day and hour at which each train came out of the haze. */
+    trips = [];
+  let was = false,
+    told = 0;
+  for (let t = 0; t < DAY_LENGTH * ROUND * 2; t += frame) {
+    const now = t / DAY_LENGTH + 8 / 24;
+    table.update(frame, (now % 1) * 24);
+    if (table.soon) told += frame;
     const runs = table.trip !== null;
     if (runs && !was) {
-      trips++;
+      trips.push(now);
       assert(table.trip < -TRIP + 1, 'comes out of the haze');
+      assert(Math.abs(told - NOTICE) < 1.5, 'announced ' + told + ' seconds before');
+      told = 0;
     }
     was = runs;
   }
-  assert.equal(trips, 3 * ARRIVALS.length);
+  assert.equal(trips.length, 4);
+  trips.forEach((at, n) => {
+    assert.equal(Math.floor(at), n * EVERY, 'every third day');
+    const arrives = (at % 1) * 24 + (TRIP * 24) / DAY_LENGTH;
+    assert(Math.abs(arrives - ARRIVALS[n % ARRIVALS.length]) < 0.1, 'day and night in turn');
+  });
 }
+// A reload goes on with the same round, and nonsense in the store does no harm.
+assert.equal(createTimetable(4).day, 4);
+for (const bad of [NaN, -1, 1.5, ROUND]) assert.equal(createTimetable(bad).day, 0);
+// Days spent in another tab count.
+const away = createTimetable(1);
+away.update(0, 12);
+away.update(DAY_LENGTH * 2, 12);
+assert.equal(away.day, 3);
 const still = createTimetable();
 for (let i = 0; i < 1000; i++) still.update(1, null);
 assert.equal(still.trip, null);

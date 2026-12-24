@@ -12,7 +12,17 @@ function firstLanguage(): Language {
   try {
     saved = localStorage.getItem(KEY);
   } catch {}
-  const wishes = [new URLSearchParams(location.search).get('lang'), saved, ...navigator.languages];
+  const address = new URL(location.href);
+  const asked = known(address.searchParams.get('lang'));
+  if (asked) {
+    // Remember it and tidy the address: a copied link must not force a language on a friend.
+    try {
+      localStorage.setItem(KEY, asked);
+    } catch {}
+    address.searchParams.delete('lang');
+    history.replaceState(history.state, '', address);
+  }
+  const wishes = [asked, saved, ...navigator.languages];
   return wishes.map(known).find((l) => l !== undefined) ?? 'en';
 }
 

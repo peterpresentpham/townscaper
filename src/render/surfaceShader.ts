@@ -1,22 +1,27 @@
 import { skyInGLSL } from '../environment/skyColour';
+import { gustGLSL } from '../environment/wind';
+import { agingGLSL, HOUSE_SPAN } from './aging';
+import { lampColourGLSL, roomGLSL } from './windows';
 
 /** A lit pane keeps its own number between `LitGlass` and this far above it. */
 export const GLOW_SPAN = 0.45;
 
 export const surfaceVertex = (code: string) =>
-  'uniform float wind; attribute vec3 pattern; varying vec3 detail, spot;\n' +
+  'uniform vec4 wind; attribute vec3 pattern; varying vec3 detail, spot;\n' +
+  gustGLSL +
   code.replace(
     '#include <begin_vertex>',
     `#include <begin_vertex>
       detail=pattern;
-      if(pattern.z>4.5 && pattern.z<5.5) transformed.x+=.036*position.y*sin(1.6*wind+.75*position.z+.6*position.x);
-      if(pattern.z>8.5) transformed.xz+=vec2(.8,.6)*.10*(1.-pattern.y)*(sin(1.7*wind+2.*position.x+1.3*position.z)+.4*sin(3.1*wind+5.*position.x));
+      if(pattern.z>8.5) transformed.xz+=wind.xy*(1.-pattern.y)*(.42*wind.z*gustAt(position.xz)
+        +(.06+.12*wind.z)*(sin(1.7*wind.w+2.*position.x+1.3*position.z)+.4*sin(3.1*wind.w+5.*position.x)));
       spot=(modelMatrix*vec4(transformed,1.)).xyz;`,
   );
 
 const declarations = `
   precision highp sampler3D;
   uniform float lamplight, awake;
+  uniform vec4 wind;
   uniform sampler3D noise;
   varying vec3 detail, spot;
   #ifdef OPEN_AIR
@@ -35,6 +40,9 @@ const declarations = `
     vec2 seam=1.-smoothstep(joint-.6*blur,joint+.6*blur,dist);
     return vec4(at,max(seam.x,seam.y),pigment(floor(p)));
   }
+  ${agingGLSL}
+  ${lampColourGLSL}
+  ${roomGLSL}
 `;
 
 // Runs once the painted colour is known. "tilt" is the slope of the round tiles along the pattern axes.
@@ -45,32 +53,37 @@ const colour = `
   bool glass=kind>5.5 && kind<7.5;
   if(glass){
     vec2 uv=detail.xy;
-    float sky=smoothstep(.12,.94,uv.y);
+    float sky=smoothstep(.12,.94,uv.y), own=kind>6.5?(kind-7.)/${GLOW_SPAN.toFixed(2)}:.1;
     diffuseColor.rgb*=.52+sky;
-    // Pleated linen behind the pane. The edges pull in at the tiebacks.
-    float side=min(uv.x,1.-uv.x);
-    float width=.075+.135*smoothstep(.32,1.,uv.y)+.057*(1.-smoothstep(0.,.3,uv.y));
-    float edgeAA=max(.003,fwidth(side));
-    fabric=(1.-smoothstep(width-edgeAA,width+edgeAA,side))*(1.-smoothstep(.025,.095,edgeAA));
-    float fold=.72+.21*cos(12.*side/width)+.07*cos(26.*side/width);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.51,.47,.4)*fold,.78*fabric);
-    totalEmissiveRadiance+=vec3(.145,.115,.083)*fabric*fold;
+    Room room=roomAt(uv,own);
+    fabric=room.cloth;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.51,.47,.4)*room.fold,.78*fabric);
+    diffuseColor.rgb*=1.-.6*room.shade*(1.-fabric);
+    totalEmissiveRadiance+=vec3(.145,.115,.083)*fabric*room.fold/(1.+2.*burningAt(own)*step(6.5,kind));
     #ifndef OPEN_AIR
       totalEmissiveRadiance+=vec3(.065,.135,.18)*(.14+.75*sky)/(1.+lamplight);
     #endif
     if(kind>6.5){
-      // Homes light up one by one, each with a lamp of its own colour.
-      float own=(kind-7.)/${GLOW_SPAN.toFixed(2)}, hue=fract(own*23.7);
-      burning=lamplight*(1.-smoothstep(awake-.03,awake+.03,own))*(.30+.26*fract(own*41.3));
-      vec3 low=mix(vec3(1.,.27,.04),vec3(1.,.46,.13),hue), high=mix(vec3(1.,.52,.13),vec3(1.,.80,.44),hue);
-      totalEmissiveRadiance+=burning*(1.-.32*fabric)*mix(low,high,uv.y);
+      burning=burningAt(own);
+      if(burning>.001){
+        vec3 lamp=lampColour(own);
+        // The lamp hangs somewhere in the room, and the light falls off around it.
+        vec2 from=uv-vec2(.3+.4*fract(own*43.),.74);
+        vec3 glow=mix(lamp*vec3(.42,.30,.22),lamp*vec3(1.,.98,.92),exp(-4.2*dot(from,from)));
+        float hidden=max(.80*room.shade,.62*walker(uv,own,wind.w));
+        // Cloth glows with the light behind it. Shadows on it are soft.
+        glow*=mix(1.-hidden,(1.-.55*hidden)*(.34+.42*room.fold),fabric);
+        // Lamps look paler against a dark street, so they are held back at night and not at dusk.
+        totalEmissiveRadiance+=1.8/(1.+.55*lamplight)*burning*glow;
+      }
     }
   }else if(kind>7.5 && kind<8.5){
     shine=1.;
   }else if(kind>.5 && kind<1.5){
-    // Clean, even paint. Walls only cool down a little towards the street, whatever the floor.
+    diffuseColor.rgb=agedWall(diffuseColor.rgb,spot,detail.xy,blur,(kind-1.)/${HOUSE_SPAN.toFixed(2)});
+    // Walls cool down a little towards the street, whatever the floor.
     float base=1.-smoothstep(.15,3.65,detail.y);
-    diffuseColor.rgb*=mix(vec3(1.),vec3(.74,.79,.89),base);
+    diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.74,.79,.89),vec3(.95,.96,.98),bounceOn),base);
   }else if(kind>.5 && kind<2.5){
     // Round tiles. Every row lies on the one below and rises towards its lower lip.
     vec2 p=detail.xy/vec2(.4,1.), foot=blur/vec2(.4,1.);
@@ -93,10 +106,11 @@ const colour = `
     float fade=1.-smoothstep(.25,1.,max(foot.x,foot.y));
     diffuseColor.rgb*=1.+fade*(.22*(b.w-.5)-.42*b.z);
     diffuseColor.rgb*=mix(vec3(1.),mix(vec3(1.05,1.,.93),vec3(.93,.98,1.06),b.w),fade);
-    // Stones the waves reach are darker and shine.
-    float wetLine=stone?1.-smoothstep(-1.15,-.85,spot.y):0.;
-    diffuseColor.rgb*=1.-.25*wetLine;
-    shine=.55*wetLine;
+    if(stone && spot.y<-.4){
+      float wetness;
+      diffuseColor.rgb=soakedStone(diffuseColor.rgb,spot,wetness);
+      shine=.8*wetness;
+    }
   }
 `;
 

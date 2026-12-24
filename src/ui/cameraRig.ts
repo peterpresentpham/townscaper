@@ -63,8 +63,10 @@ export function cameraRig(
   orbit.mouseButtons = { LEFT: null, MIDDLE: null, RIGHT: THREE.MOUSE.ROTATE };
   setTouches();
 
+  /** How far from the middle of the map the view may turn round a point that is `distance` away. */
+  const roomFor = (distance: number) => (MAP_SIZE * S) / 2 + MARGIN + FAR_MARGIN * distance;
   function fitBounds() {
-    const half = (MAP_SIZE * S) / 2 + MARGIN + FAR_MARGIN * orbit.getDistance();
+    const half = roomFor(orbit.getDistance());
     bounds.min.x = bounds.min.z = -half;
     bounds.max.x = bounds.max.z = half;
   }
@@ -267,6 +269,8 @@ export function cameraRig(
   return {
     restore,
     limitOrbit,
+    /** Whether the view may stay with this target, seen from so far away. */
+    holds: ({ x, z }: THREE.Vector3, distance: number) => Math.max(Math.abs(x), Math.abs(z)) <= roomFor(distance),
     settle,
     /** Call after the tool changes. */
     setTouches,

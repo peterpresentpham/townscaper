@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Surroundings } from '../render/surfaces';
-import { hazeGLSL } from './paint';
+import { hazeGLSL, passing } from './passing';
 
 /** Height on screen of one unit, as a share of half the screen, from which shadows gather and are fullest. */
 const CLOSE = { from: 0.06, to: 0.4 };
@@ -21,10 +21,10 @@ export function ghostPaint(around: Surroundings, town: THREE.Material, outdoors 
     /** For those who walk: x is where they are in their stride, in radians, y is 0 at rest and 1 at full pace. */
     gait: { value: new THREE.Vector2() },
   };
-  const uniforms = { ...own, noise: around.noise, lamplight: town.userData.lamplight };
+  const uniforms = { ...own, lens: passing.lens, noise: around.noise, lamplight: town.userData.lamplight };
   const vertexShader = `
     invariant gl_Position;
-    uniform float seconds;
+    uniform float seconds, lens;
     uniform vec2 gait;
     attribute vec3 shade;
     attribute vec2 life;
@@ -49,7 +49,7 @@ export function ghostPaint(around: Surroundings, town: THREE.Material, outdoors 
       world=(modelMatrix*vec4(p,1.)).xyz;
       out_=mat3(modelMatrix)*normal;
       vec4 eye=viewMatrix*vec4(world,1.);
-      near=smoothstep(${CLOSE.from.toFixed(2)},${CLOSE.to.toFixed(2)},projectionMatrix[1][1]/max(.1,-eye.z));
+      near=smoothstep(${CLOSE.from.toFixed(2)},${CLOSE.to.toFixed(2)},lens/max(.1,-eye.z));
       gl_Position=projectionMatrix*eye;
     }`;
   const depth = new THREE.ShaderMaterial({

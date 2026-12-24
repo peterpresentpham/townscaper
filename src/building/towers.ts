@@ -31,8 +31,10 @@ function clockTower(k: Kit, color: string) {
       [0.48, 1.24, C.cream],
     ] as const)
       k.add(new THREE.CylinderGeometry(radius, radius, 0.08, 20), c, { p: [0, 0.87, z], r: [Q, 0, 0] });
-    k.rod([0, 0.87, 1.3], [0.27, 1.12, 1.3], 0.034, C.iron);
-    k.rod([0, 0.87, 1.3], [-0.16, 1.05, 1.3], 0.043, C.iron);
+    k.clock([0, 0.87, 1.3]);
+    // The hands were once part of the house. Their random draws stay, so that the rest keeps its shades.
+    k.r();
+    k.r();
   });
   k.box(2.65, 0.14, 2.65, [0, 1.6, 0], C.cream);
   k.add(new THREE.ConeGeometry(1.94, 1.76, 4), '#347b80', { p: [0, 2.52, 0], r: [0, Math.PI / 4, 0] });
@@ -75,6 +77,7 @@ function belfry(k: Kit, color: string) {
   ].map(([x, y]) => new THREE.Vector2(x, y));
   k.add(new THREE.LatheGeometry(bell, 14), '#dda13e', { p: [0, 0.95, 0], surface: Surface.Gloss });
   k.add(new THREE.SphereGeometry(0.075, 8, 6), C.iron, { p: [0, 0.95, 0] });
+  k.bell([0, 0.95, 0]);
   k.box(2.62, 0.13, 2.62, [0, 1.8, 0], C.cream);
   k.add(new THREE.ConeGeometry(1.9, 1.35, 4, 1, true), CLAY, {
     p: [0, 2.53, 0],

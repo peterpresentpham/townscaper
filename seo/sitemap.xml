@@ -3,4 +3,10 @@
   <url>
     <loc>%SITE_URL%/</loc>
   </url>
+  <url>
+    <loc>%SITE_URL%/vi/</loc>
+  </url>
+  <url>
+    <loc>%SITE_URL%/en/</loc>
+  </url>
 </urlset>

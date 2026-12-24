@@ -19,7 +19,8 @@ Folders whose name says it all are left out.
 | `src/railway/` | The line across the sea behind the map, its train and timetable. |
 | `src/sound/` | Everything that is heard: music, sea, wind, rain, thunder, gulls, train. Made in code with Web Audio, no audio files. |
 | `src/ui/` | Interface, its texts in both languages, camera navigation, photos and videos. |
-| `seo/` | `robots.txt`, `sitemap.xml`, `llms.txt`. The build fills in `%SITE_URL%` from `vite.config.ts`. |
+| `vi/`, `en/` | The page that describes the game, one per language, for search engines and new players. Plain HTML, texts included. |
+| `seo/` | `robots.txt`, `sitemap.xml`, `llms.txt`, and `about.css` for `vi/` and `en/`. The build fills in `%SITE_URL%` from `vite.config.ts`. |
 | `tests/` | `unit/`, `browser/`, `bench/`; `scenes.cjs` holds the shared scenes. |
 | `artifacts/` | Test and benchmark output, gitignored. Never overwrite or delete `before/` and `after/`: they are the baseline measurements. |
 
@@ -54,9 +55,9 @@ Folders whose name says it all are left out.
 
 # Docs
 
-- When features or controls change, keep the description in `index.html` (meta tags, JSON-LD, `<noscript>`) and `seo/llms.txt` true. Never add made-up ratings or reviews.
+- When features or controls change, keep the description in `index.html` (meta tags, JSON-LD, `<noscript>`), `vi/index.html`, `en/index.html` and `seo/llms.txt` true. Never add made-up ratings or reviews.
 - When behaviour, controls or file locations change, update `docs/KY-THUAT.md`. When a roadmap item is finished, remove it from `docs/LO-TRINH.md` and add it to the "Đã xong" line. Do not keep work logs: git has the history.
-- Write docs in Vietnamese, except `README.md`, which is in English.
+- Write docs in Vietnamese, except `README.md`, which is in English. Metadata for search engines and link previews is in English on every page.
 
 # Commits
 

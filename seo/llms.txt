@@ -1,38 +1,43 @@
 # Vịnh Mây
 
-> Vịnh Mây là game xây thị trấn nhỏ trên biển, chơi miễn phí ngay trong trình duyệt, không cần cài đặt hay tài khoản. Người chơi bấm để xây từng tầng nhà; mái, cửa, ban công, cầu và cột chống tự ghép theo những gì xung quanh.
+> Vịnh Mây ("Cloud Bay") is a free browser game about building a small seaside town, with nothing to install and no account. Click to add a storey; roofs, doors, balconies, bridges and supports arrange themselves around whatever is built.
 
-In English: Vịnh Mây ("Cloud Bay") is a free browser game for building a small seaside town. The interface is in English or Vietnamese, following the browser, and can be switched in the Options menu.
+- Play: %SITE_URL%/
+- About: %SITE_URL%/en/ (English), %SITE_URL%/vi/ (Vietnamese)
+- Languages: English and Vietnamese, following the browser, with a switch in the Options menu.
+- Genre: building, relaxing, sandbox. Single player, no missions and no score.
+- Needs: a browser with WebGL 2, and a mouse, a touch screen or a keyboard.
+- Saving and sharing: towns are saved in the browser. The whole town is in the part of the link after #, so sending the link sends the town.
+- Photos and videos: P takes a photo, V starts or stops a video, to download or share.
+- Inspired by Townscaper by Oskar Stålberg. A personal project written from scratch, not affiliated with Townscaper or its creator.
 
-- Chơi tại: %SITE_URL%/
-- Thể loại: xây dựng, thư giãn, sáng tạo. Một người chơi, không có nhiệm vụ hay điểm số.
-- Yêu cầu: trình duyệt hỗ trợ WebGL 2, dùng chuột hoặc cảm ứng.
-- Lưu và chia sẻ: phố được lưu trong trình duyệt. Toàn bộ thị trấn nằm trong phần sau dấu # của đường link, nên gửi link là gửi cả phố.
-- Chụp ảnh và quay video: phím P chụp ảnh, phím V bắt đầu hoặc dừng quay, rồi tải về hoặc chia sẻ.
+## How to play
 
-## Cách chơi
+- Keys 1 to 4 pick a tool: houses, quays, canals, removing.
+- Click to add a storey, right-click to remove one. On a phone, tap to build.
+- Drag to turn, right-drag or use two fingers to move, R swaps the two, scroll or pinch to zoom to where you point.
+- Without a mouse: arrow keys pick a cell, Enter builds, Delete removes, Shift and the arrow keys turn.
+- Ctrl or Cmd + Z undoes, with Shift it redoes.
+- Start from a small corner of a town by a canal, or clear it in the Options menu and start from nothing.
 
-- Chọn công cụ bằng phím 1 đến 4: xây nhà, lát bến, mở kênh, dỡ bỏ.
-- Bấm trái để xây thêm một tầng, bấm phải để dỡ. Trên điện thoại, chạm để xây.
-- Kéo để xoay, kéo chuột phải hoặc hai ngón để dời, phím R đổi vai hai cách kéo, cuộn hoặc chụm để phóng tới chỗ đang chỉ.
-- Ctrl hoặc Cmd + Z để hoàn tác, thêm Shift để làm lại.
-- Bắt đầu từ một góc phố nhỏ hai bên kênh, hoặc chọn Xoá trắng trong menu Tuỳ chọn để tự xây từ đầu.
+## Features
 
-## Tính năng
+- 10 wall colours and two kinds of grid: irregular and gently curved.
+- A day lasts ten minutes: sunrise, daytime, sunset, moonlight.
+- Weather changes by itself or by choice: clear, cloudy, rain, sunshowers with a rainbow, thunderstorms, fog, snow. One wind moves the clouds, waves, leaves, sails and smoke.
+- Water with waves, clear shallows, foam along the shore and glints of sun and moon; rougher in a storm.
+- Drifting clouds that catch the sunlight and mirror in the sea. Nights have a moon, stars, shooting stars and sometimes the Milky Way; more rarely a meteor shower or northern lights.
+- A notice before something rare appears in the sky, with a button that turns the camera to it.
+- A free camera (F) and a sea-level view (B).
+- A few cats that sleep on window sills, sit by doors or stroll along the quays, and stay indoors in the rain.
+- Puddles that mirror houses, windows and lamps, and water dripping from the eaves.
+- 16 seagulls of 4 kinds that glide, skim the waves, swim and perch on roofs, lamp posts and mooring poles.
+- Every third day in the game a train crosses the sea, by day and by night in turn, and calls at a small station. Players can get on and watch the town from a window seat.
+- Places that appear by themselves: courtyards, seaside gardens, jetties, lighthouses, clock towers, bell towers, domes, roof gardens, houses over the water.
+- 12 kinds of trees (cherry, jacaranda, orange, olive, palm, willow, cypress and more) and 10 kinds of flowers and potted plants.
+- Sound made in code: waves, wind, rain, thunder, gulls, brick, stone and water as you build, ropes tapping masts at night, the passing train and quiet piano music. Clock towers strike at 0, 6, 12 and 18, and bell towers ring in the morning and before sunset. Music or all sound can be turned off in the Options menu.
+- Washing lines, climbing plants, lamp posts, shop signs and chimney smoke; at night the houses light up, then go dark one by one.
 
-- Tiếng Việt và tiếng Anh, tự theo ngôn ngữ trình duyệt, đổi được trong menu Tuỳ chọn.
-- 10 màu tường, hai kiểu lưới: bất quy tắc và cong nhẹ.
-- Ngày đêm tự trôi, mười phút một ngày: bình minh, ban ngày, hoàng hôn, đêm trăng.
-- Thời tiết tự đổi hoặc tự chọn: quang đãng, nhiều mây, mưa, giông, sương mù, tuyết.
-- Mặt nước có sóng, vùng nông trong xanh, bọt quanh bờ, nắng và trăng lấp lánh; sóng lớn hơn khi có giông.
-- Mây khối trôi và đổi màu theo nắng, soi bóng xuống biển. Đêm có trăng, sao, sao băng và đôi khi có dải Ngân Hà.
-- Camera tự do (F) và góc sát biển (B).
-- Đàn hải âu 16 con thuộc 4 loại, biết lượn, lướt sóng, bơi và đậu trên mái, cột đèn, cọc thuyền.
-- Các công trình tự xuất hiện: sân trong, vườn biển, cầu cảng, hải đăng, tháp đồng hồ, tháp chuông, mái vòm, vườn trên mái, nhà trên biển.
-- 12 loài cây (anh đào, phượng tím, cam, ô liu, cọ, liễu, bách...), 10 loài hoa và cây chậu, mỗi chỗ một khác.
-- Âm thanh tạo bằng code: sóng, gió, mưa, sấm, hải âu, tàu chạy qua và nhạc piano nhẹ; tắt riêng nhạc hoặc tắt hết trong menu Tuỳ chọn.
-- Phố có dây phơi, dây leo, cột đèn, bảng hiệu, khói bếp; đêm từng nhà lên đèn rồi tắt dần.
-
-## Mã nguồn
+## Source code
 
 - [GitHub](https://github.com/peterpresentpham/townscaper): TypeScript, Three.js, Vite.

@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "Vịnh Mây – Game xây thị trấn ven biển",
+  "name": "Vịnh Mây – Build a seaside town",
   "short_name": "Vịnh Mây",
-  "description": "Game xây thị trấn nhỏ trên biển, chơi miễn phí ngay trong trình duyệt.",
-  "lang": "vi",
+  "description": "A free browser game about building a small seaside town.",
+  "lang": "en",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#81bcc3",

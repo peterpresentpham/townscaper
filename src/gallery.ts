@@ -14,6 +14,7 @@ const WEATHER: [WeatherKind, string][] = [
   ['clear', 'Quang'],
   ['cloudy', 'Mây'],
   ['rain', 'Mưa'],
+  ['sunshower', 'Mưa nắng'],
   ['storm', 'Giông'],
   ['fog', 'Sương'],
   ['snow', 'Tuyết'],

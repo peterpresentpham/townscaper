@@ -4,6 +4,8 @@ import { GOLDEN, UP, V, across, type Sprout, type V3 } from './sprout';
 /** Height of the lawn a tree stands on, and how far its crown may reach towards the houses. */
 const GROUND = 0.25,
   REACH = 1.08;
+/** Broad leaves on each twig that line the inside of a crown. */
+const LINING = 8;
 
 /** How a tree with branches grows. Lengths are world units, angles are in radians from the parent. */
 interface Habit {
@@ -235,11 +237,13 @@ function branching(s: Sprout, h: Habit) {
   const size = Math.max(...twigs.map((t) => t[2].distanceTo(middle)));
   const low = middle.y - size * squash;
 
-  const lightAt = (p: V3) => {
-    const deep = p.distanceTo(middle) / size,
+  /** Dark in the heart of the crown and under it, bright where the sky can see it. */
+  const openAt = (p: V3) => {
+    const deep = Math.min(1, p.distanceTo(middle) / size),
       high = (p.y - low) / (2 * size * squash);
-    return (0.52 + 0.42 * Math.min(1, deep)) * (0.78 + 0.36 * high) * s.between(0.9, 1.14);
+    return (0.42 + 0.64 * deep * deep) * (0.74 + 0.44 * high);
   };
+  const lightAt = (p: V3) => openAt(p) * s.between(0.9, 1.14);
   const faceAt = (p: V3, out: V3) =>
     p
       .clone()
@@ -270,6 +274,21 @@ function branching(s: Sprout, h: Habit) {
         s.leaf(p, out.multiplyScalar(h.leaf[0] * k * (s.near ? 1 : 1.25)), h.leaf[1] * k * big, green, face, light);
       }
     }
+  // Broad leaves inside close the gaps, so the crown is a body and not a bundle of tufts.
+  const slim = Math.min(0.3, Math.max(0.13, (0.95 * h.leaf[1]) / h.leaf[0])),
+    // A tree in full bloom is lined with its own flowers' colour.
+    inside = h.bloom && h.bloom[0] > 0.5 ? [h.bloom[2], h.bloom[3]] : h.greens;
+  s.extra(() => {
+    for (const twig of twigs)
+      for (let n = 0; n < LINING; n++) {
+        const p = along(twig, (n + 0.5) / LINING).lerp(middle, 0.1 + 0.16 * s.rand()),
+          out = fork(UP, n * GOLDEN + 6 * s.rand(), s.between(0.7, 1.7)),
+          green = s.pick(inside);
+        if (!s.near && n % 2) continue;
+        const long = (s.near ? 1 : 1.35) * s.between(0.115, 0.165);
+        s.leaf(p, out.clone().multiplyScalar(long), slim * long, green, faceAt(p, out), 0.8 * openAt(p));
+      }
+  });
   if (h.fruit)
     for (let n = 0; n < h.fruit[0]; n++) {
       const twig = twigs[Math.floor(s.rand() * twigs.length)];

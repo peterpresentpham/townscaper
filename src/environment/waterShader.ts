@@ -5,6 +5,9 @@ import { skyInGLSL } from './skyColour';
 import { wakeGLSL } from '../railway/passing';
 import { WAVE_TILE } from './waves';
 
+/** Depth of the water out to the horizon: behind everything else, but in front of the sky. */
+const OPEN_SEA_DEPTH = 0.99999;
+
 export const waterVertex = `
   #include <common>
   #include <shadowmap_pars_vertex>
@@ -17,6 +20,10 @@ export const waterVertex = `
     world=worldPosition.xyz;
     clip=projectionMatrix*viewMatrix*vec4(world,1.);
     gl_Position=clip;
+    // Water past the last depth plane would be cut off, and leave a bare strip below the horizon.
+    #ifdef OPEN_SEA
+      gl_Position.z=clip.w*${(2 * OPEN_SEA_DEPTH - 1).toFixed(6)};
+    #endif
   }`;
 
 export const waterFragment = `
@@ -26,7 +33,7 @@ export const waterFragment = `
   #include <lights_pars_begin>
   #include <shadowmap_pars_fragment>
   #include <shadowmask_pars_fragment>
-  uniform float tide,rain,fogged,chop,coastExtent;
+  uniform float tide,rain,fogged,chop,coastExtent,direct;
   uniform vec2 anchors[3],fogRange;
   uniform sampler2D reflection,coast,waveMap,skyMirror;
   uniform sampler3D noise;
@@ -71,36 +78,46 @@ export const waterFragment = `
     vec3 toEye=cameraPosition-world;
     float away=length(toEye), lit=1.-night, fair=1.-overcast;
     vec3 view=toEye/away;
-    float sun=getShadowMask();
+    // Under cloud, in fog and in deep twilight, light comes from everywhere and shadows fade.
+    float sun=mix(1.,getShadowMask(),direct);
     // Shadows of the clouds wander over the open sea and leave the town in the sun.
     vec2 drift=p+vec2(1.9,.7)*tide;
     float cloudy=.6*texture(noise,vec3(drift/900.,.31)).a+.4*texture(noise,vec3(drift/260.,.77)).r;
     float shaded=smoothstep(.46,.62,cloudy)*smoothstep(26.,80.,length(p))*(1.-overcast);
     sun*=1.-.72*shaded*(1.-night);
-    vec2 near=texture2D(coast,p/coastExtent+.5).rg;
+    vec3 near=texture2D(coast,p/coastExtent+.5).rgb;
     float offshore=near.r*${FAR_FROM_SHORE.toFixed(1)};
     float shelf=pow(1.-smoothstep(0.,11.,offshore),1.4);
 
     // Gusts leave darker, rougher patches wandering over the bay. Water by the quays stays calmer.
     float gust=texture(noise,vec3(p/210.+vec2(.006,.003)*tide,.21)).a;
     float force=chop*mix(.55,1.45,smoothstep(.36,.66,gust))*(1.-.45*shelf);
+    // A basin with land on most sides is calm, and out in the bay the sea runs higher.
+    force*=(1.-.62*smoothstep(.34,.72,near.b))*(1.+.30*smoothstep(14.,70.,length(p)));
     vec3 wave=wavesAt(p);
     vec2 slope=wave.xy*force;
     // The train parts the water. Everything here is measured along the line, \`u\` back from its nose.
     vec2 away_, at=vec2(0.);
     float wash=0., there=0.;
+    vec3 lamps=vec3(0.);
     if(train.w>0.){
       at=trackAt(p,away_);
       float u=train.x-at.x, a=abs(at.y), long_=train.x-train.y;
-      there=presentAt(at.x,0.);
+      float clear_=1.-hazeAt(p.xxy);
+      there=presentAt(at.x,0.)*clear_;
+      vec2 rings=lullSlope(at);
+      slope+=rings.y*away_+rings.x*vec2(away_.y,-away_.x);
+      if(trainMood.x>.004) lamps=trainLightAt(at,u,long_)*clear_*(.18+1.15*smoothstep(-.7,1.1,wave.z+.8*slope.x/max(.02,force)));
       if(train.z>.004 && u>-3. && u<170. && a<64.){
         float h=wakeAt(u,a,long_), e=.06+.004*away;
         vec2 rise=vec2(wakeAt(u+e,a,long_)-h,wakeAt(u,a+e,long_)-h)/e;
         vec2 onward=vec2(away_.y,-away_.x);
-        slope+=train.z*(rise.y*away_*sign(at.y)-rise.x*onward);
+        // Far out it sinks into the haze with the train, and it runs out behind it without an end to be seen.
+        float stir=train.z*clear_*(1.-smoothstep(110.,170.,u));
+        slope+=stir*(rise.y*away_*sign(at.y)-rise.x*onward);
         // Foam: on the ridges close to the train, beside the wheels, and in the lane it leaves behind.
         float lane=exp(-max(0.,u-long_)/34.)*smoothstep(.0,2.,u);
-        wash=train.z*(1.5*exp(-max(0.,u)/13.)*smoothstep(.10,.30,h)
+        wash=stir*(1.5*exp(-max(0.,u)/13.)*smoothstep(.10,.30,h)
           +lane*(1.-smoothstep(1.1,1.9+.035*max(0.,u),a))+.5*lane*exp(-pow((a-1.35-.03*u)/.45,2.)));
       }
     }
@@ -110,12 +127,16 @@ export const waterFragment = `
     float fresnel=.03+.97*pow(1.-straight,5.);
     vec3 horizon=seaMist(-view,dusk,night);
     vec3 bounce=reflect(-view,n);
-    bounce.y=max(.006,abs(bounce.y));
+    // Far away a pixel holds many waves, and their slopes cancel out in the picture of the waves. But the sides
+    // turned towards us still show the higher, bluer sky.
+    float blurred=smoothstep(120.,600.,away);
+    bounce.y=max(.006,abs(bounce.y))+blurred*(.10+1.6*force);
     bounce=normalize(bounce);
     vec3 above=textureLod(skyMirror,cloudSpot(bounce),0.).rgb;
     if(galaxy>.01){
-      vec3 s=throughLens(bounce);
-      above+=milkyWayAt(s*starFrame)*smoothstep(0.,.3,s.y)*galaxy*night*fair*.42;
+      float here;
+      vec3 s=throughLens(bounce,here);
+      above+=milkyWayAt(s*starFrame)*here*smoothstep(0.,.3,s.y)*galaxy*night*fair*.42;
     }
 
     // Clear turquoise over the shelf round the town, deep blue farther out.
@@ -168,6 +189,8 @@ export const waterFragment = `
       if(night>0.) sea+=vec3(.55,.68,.95)*min(3.,glints(spark,view,moonDir,rough*.8))*(.04+.6*fresnel)*night*fair*.34;
     }
 
+    sea+=lamps*(1.-.4*fogged);
+
     // Foam: a lace along the walls, thin lines rolling in, and white caps when it blows.
     // Out in calm water there is none of it.
     float lumps=.5, crumbs=.5;
@@ -204,7 +227,10 @@ export const waterFragment = `
       sea+=vec3(.11,.21,.22)*smoothstep(.8,1.,ring)*(1.-smoothstep(.45,1.48,radius))*(1.-night*.88);
     }
     // The far sea melts into the sky.
-    float low=1.-smoothstep(.0,.16,abs(view.y));
+    // By the angle, only a thin line right at the horizon does. Seen from above, a wide one would be a bare strip.
+    // The higher the camera, the clearer the edge of the sea.
+    float aloft=smoothstep(4.,22.,toEye.y);
+    float low=(1.-smoothstep(.004,mix(.05,.032,aloft),abs(view.y)))*mix(1.,.62,aloft);
     sea=mix(sea,horizon,low*smoothstep(60.,230.,length(p)));
     if(fogged>.001) sea=mix(sea,haze,smoothstep(fogRange.x,fogRange.y,away)*min(1.,fogged*4.));
     gl_FragColor=vec4(sea,1.);

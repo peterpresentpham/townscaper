@@ -92,6 +92,8 @@ export const basics = (sampleRate: number) => ({
  * Rounds off peaks, such as thunder on top of rain, before they clip. Below `KNEE` nothing is touched.
  * A compressor would not do: browsers make everything else louder along with it.
  */
+/** How loud the whole game is. */
+const LOUDNESS = 1.6;
 export function guard(ctx: BaseAudioContext, to: AudioNode) {
   const KNEE = 0.6,
     RANGE = 4,
@@ -104,7 +106,7 @@ export function guard(ctx: BaseAudioContext, to: AudioNode) {
   const shaper = ctx.createWaveShaper();
   shaper.curve = curve;
   shaper.connect(to);
-  return gain(ctx, 1 / RANGE, shaper);
+  return gain(ctx, LOUDNESS / RANGE, shaper);
 }
 
 export function buildStage(ctx: BaseAudioContext, speaker: AudioNode, made = basics(ctx.sampleRate)): Stage {

@@ -1,6 +1,7 @@
 import { FacadeDetail, DetailCache } from './building/facadeDetail';
 import { createProfiler } from './render/profiler';
 import { createFlock } from './birds/flock';
+import { createClowder } from './cats/clowder';
 import { createClouds } from './environment/clouds';
 import { createSky } from './environment/sky';
 import { createSkyMood } from './environment/skyMood';
@@ -8,9 +9,21 @@ import { navigation } from './ui/navigation';
 import { cameraRig, seaEye, type DragMode } from './ui/cameraRig';
 import { Foliage } from './environment/garden';
 import { shadowFocus } from './render/shadowFocus';
+import { createClocks } from './building/clocks';
 import { createPiers } from './building/piers';
 import { createHarbor } from './environment/harbor';
-import { createRailway } from './railway/railway';
+import { blow } from './environment/wind';
+import { createRailway, GUESTS } from './railway/railway';
+import { createRide } from './railway/ride';
+import { createRoost } from './railway/roost';
+import { createFlight } from './ui/flight';
+import { createHints } from './ui/hints';
+import { createKeyboard } from './ui/keyboard';
+import { createModes } from './ui/modes';
+import { createPalette } from './ui/palette';
+import { createNewsBar } from './ui/newsBar';
+import { bearingOf, skyView, townSide } from './ui/skyView';
+import { createTrainBar } from './ui/trainBar';
 import { createKeepsake } from './ui/keepsake';
 import { createRecorder } from './ui/recorder';
 import { createSnapshot } from './ui/snapshot';
@@ -19,6 +32,7 @@ import { createSea, waterline } from './environment/sea';
 import { CANVAS, createFinish } from './render/finish';
 import { createFence, createPace } from './render/pace';
 import { createRest } from './render/rest';
+import { createBounce } from './render/bounce/bounce';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FEATURE_COUNT, buildCell, floorY, type Feature } from './building/cells';
@@ -26,12 +40,22 @@ import { Kit, makeMaterials } from './render/kit';
 import { C } from './building/pieces';
 import { createSoundscape } from './sound/soundscape';
 import { choose, sound, wake } from './sound/speaker';
-import { pluck } from './sound/touch';
-import { translated, words } from './ui/language';
+import type { Towers } from './sound/bells';
+import type { Work } from './sound/masonry';
+import { pluck, work } from './sound/touch';
+import { words } from './ui/language';
 import { weatherButton } from './ui/weatherButton';
-import { createDaylight } from './environment/daylight';
+import { createDaylight, height } from './environment/daylight';
+import { facing } from './environment/nightLens';
+import { WONDERS, wondersOf, type News, type Wonder } from './environment/wonders';
 import { createSmoke } from './environment/smoke';
 import { createLampGlow } from './environment/lampGlow';
+import { createDrips } from './environment/drips';
+import { createPuddles } from './environment/puddles';
+import { createPuddleGlow } from './environment/puddleGlow';
+import { createWindowGlow } from './environment/windowGlow';
+import { createContacts } from './render/contact';
+import { createStains } from './render/stains';
 import { createWeather, CHOICES } from './environment/weather';
 import { createLighting, sunlight, type Air } from './environment/lighting';
 import { createPrecipitation } from './environment/precipitation';
@@ -63,6 +87,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.prepend(canvas);
+canvas.dataset.label = 'canvas';
 const scene = new THREE.Scene(),
   camera = new THREE.PerspectiveCamera(23, 1, 0.5, 250);
 const draw = createFinish(renderer, camera);
@@ -99,11 +124,31 @@ sea.mirrorNight(atmosphere.uniforms);
 const around = { noise: { value: clouds.noise }, air: atmosphere.uniforms };
 const mats = makeMaterials(around);
 const rebuildPiers = createPiers(scene, mats);
+const lights = Array.from({ length: 8 }, () => new THREE.PointLight('#ff9a45', 0, 9, 1.6));
 const smoke = createSmoke(scene),
-  lampGlow = createLampGlow(scene);
-const harbor = createHarbor(scene, mats);
-const railway = createRailway(scene, mats, around);
-const flock = createFlock(scene);
+  lampGlow = createLampGlow(scene),
+  windowGlow = createWindowGlow(scene, mats.solid),
+  contacts = createContacts(scene),
+  stains = createStains(scene),
+  puddles = createPuddles(scene, mats.solid, around.noise, around.air, lights),
+  puddleGlow = createPuddleGlow(scene, mats.solid, around.noise),
+  drips = createDrips(scene),
+  clocks = createClocks(scene);
+const harbor = createHarbor(scene, mats),
+  /** What the soundscape has to know of the town. */
+  towers: Towers = { clocks: [], bells: [] };
+let boats: THREE.Vector3[] = [];
+/** The day of the round of trains on which the last visit ended. */
+function savedRound() {
+  try {
+    return sample ? 0 : Number(localStorage.getItem('bay-train'));
+  } catch {
+    return 0;
+  }
+}
+const railway = createRailway(scene, mats, around, savedRound());
+const flock = createFlock(scene, () => rest.wake()),
+  clowder = createClowder(scene, () => rest.wake());
 let ultra = true;
 try {
   ultra = localStorage.getItem('bay-ultra') !== 'off';
@@ -130,23 +175,33 @@ $('motion').onclick = () => {
 const bg = new THREE.Color();
 scene.background = bg;
 const fog = (scene.fog = new THREE.Fog(bg, 70, 160));
-const lights = Array.from({ length: 8 }, () => new THREE.PointLight('#ff9a45', 0, 9, 1.6));
 scene.add(sun, sky, ...lights);
+const bounce = createBounce({ sun, sky }, () => rest.wake());
 
 const query = new URLSearchParams(location.search);
-let savedHour = NaN;
+let savedHour = NaN,
+  savedDay = '';
 try {
   savedHour = parseFloat(localStorage.getItem('bay-hour') ?? '');
+  savedDay = localStorage.getItem('bay-weather') ?? '';
 } catch {}
 // The day always runs in the game. Test pages stand still at the time they ask for.
 const testHour = sample && query.has('hour') ? Number(query.get('hour')) : undefined;
 const startMode = !sample ? 'auto' : query.has('night') ? 'night' : query.has('sunset') ? 'dusk' : 'day';
-// Carry on from where the last visit stopped, so a reload does not turn night back into morning.
+// Carry on from where the last visit stopped, so a reload does not turn night back into morning, or rain into snow.
 const startHour = !sample && savedHour >= 0 && savedHour < 24 ? savedHour : undefined;
 const daylight = createDaylight(testHour === undefined ? startMode : 'auto', testHour ?? startHour);
+if (sample) skyMood.choose(query.get('sky') ?? '');
 const testWeather = CHOICES.find((c) => c === query.get('weather'));
-const weather = createWeather(sample ? (testWeather ?? 'clear') : 'auto', () => soundscape.thunder());
-const air: Air = { day: daylight.now, weather: weather.now, haze: new THREE.Color(), fog };
+const weather = createWeather(
+  sample ? (testWeather ?? 'clear') : 'auto',
+  () => soundscape.thunder(),
+  daylight.hour,
+  savedDay,
+);
+const event = query.get('event');
+if (sample && (event === 'aurora' || event === 'meteors')) weather.show(event);
+const air: Air = { day: daylight.now, weather: weather.now, haze: new THREE.Color(), fog, gloom: 0 };
 /** Fog distances in clear weather. */
 const clearFog = { near: 70, far: 160 };
 const applyLight = createLighting({ sun, sky, lamps: lights, mats, fog, background: bg }, air);
@@ -175,16 +230,16 @@ function placeSun(): void {
 }
 function updateSky(dt: number, passed = 0, instant = false): void {
   daylight.update(dt, testHour === undefined ? passed : 0, instant);
-  weather.update(dt, instant);
+  weather.update(dt, instant, passed, daylight.mode === 'auto' ? daylight.hour : null);
   if (air.day.light.angleTo(shadowDir) > SHADOW_STEP) placeSun();
-  if (nav.free) camera.getWorldDirection(viewed).multiplyScalar(WALK_FOCUS).add(camera.position);
+  if (away()) camera.getWorldDirection(viewed).multiplyScalar(WALK_FOCUS).add(camera.position);
   else viewed.copy(controls.target);
   const distance = viewed.distanceTo(camera.position);
   applyLight(ultra, clearFog, distance, daylight.hour);
   smoke.update(elapsed, air.day.night, air.day.dusk, air.weather.rain);
-  lampGlow.update(elapsed, Math.max(air.day.night, 0.45 * air.day.dusk));
+  lampGlow.update(elapsed, air);
   renderer.getDrawingBufferSize(buffer);
-  precipitation.update(air.weather, elapsed, viewed, distance, camera.aspect, buffer, air.day.night);
+  precipitation.update(air.weather, elapsed, camera, distance, buffer, air.day.night, sunlight(air));
 }
 
 // ---------- Dựng từng ô ----------
@@ -203,6 +258,14 @@ interface View {
   box: THREE.Box3;
   proxies: Proxy[];
   lamps: THREE.Vector3[];
+  panes: Kit['panes'];
+  clocks: Kit['clocks'];
+  bells: Kit['bells'];
+  footprints: Kit['footprints'];
+  sills: Kit['sills'];
+  eaves: Kit['eaves'];
+  slabs: Kit['slabs'];
+  nooks: Kit['nooks'];
   chimneys: THREE.Vector3[];
   perches: Kit['perches'];
   features: Feature[];
@@ -251,6 +314,7 @@ function buildView(i: number): void {
     ),
     group = kit.build(mats),
     proxies: Proxy[] = [];
+  bounce.place(i, group, mats.solid);
   // Most of the map is open sea: keep those empty groups out of the scene.
   if (group.children.length) scene.add(group);
   const add = (g: THREE.BufferGeometry, f: number, roof = false) =>
@@ -278,6 +342,14 @@ function buildView(i: number): void {
     box: new THREE.Box3().setFromObject(group),
     proxies,
     lamps: kit.lamps,
+    panes: kit.panes,
+    clocks: kit.clocks,
+    bells: kit.bells,
+    footprints: kit.footprints,
+    sills: kit.sills,
+    eaves: kit.eaves,
+    slabs: kit.slabs,
+    nooks: kit.nooks,
     chimneys: kit.chimneys,
     perches: kit.perches,
     features,
@@ -315,10 +387,23 @@ function sync(announce = false): void {
         [0, 2, 4].forEach((s, n) => setTimeout(() => pluck(s + 3), 120 + n * 110));
       }
   sea.updateCoast(town, feet);
-  const boats = harbor.layout(town);
+  boats = harbor.layout(town);
   sea.moorings(boats);
   smoke.layout(views.flatMap((v) => v.chimneys));
   lampGlow.layout(views.flatMap((v) => v.lamps));
+  windowGlow.layout(views.flatMap((v) => v.panes));
+  clocks.layout(views.flatMap((v) => v.clocks.map((clock) => ({ clock, house: v.group }))));
+  towers.clocks = views.flatMap((v) => v.clocks.map((c) => c.spot));
+  towers.bells = views.flatMap((v) => v.bells);
+  contacts.layout(views.flatMap((v) => v.footprints));
+  stains.layout(views.flatMap((v) => v.sills));
+  puddles.layout(views.flatMap((v) => v.slabs));
+  drips.layout(views.flatMap((v) => v.eaves));
+  clowder.layout(views.flatMap((v) => v.nooks));
+  puddleGlow.layout(
+    views.flatMap((v) => v.panes),
+    views.flatMap((v) => v.lamps),
+  );
   flock.layout(
     views.map((v) => v.box),
     [
@@ -367,7 +452,7 @@ const lightFocus = new THREE.Vector3(Infinity, 0, 0);
 const NOWHERE = new THREE.Vector3(0, -1000, 0);
 function placeLights(): void {
   // 8 đèn thật dành cho chỗ người chơi đang nhìn
-  const t = lightFocus.copy(nav.free ? camera.position : controls.target),
+  const t = lightFocus.copy(away() ? camera.position : controls.target),
     all = views.flatMap((v) => v.lamps).sort((a, b) => a.distanceToSquared(t) - b.distanceToSquared(t));
   lights.forEach((l, i) => {
     // Lamps to spare wait out of reach. Switching them off would have every shader built anew.
@@ -484,15 +569,16 @@ function hover(h: Hit | null): void {
   cursor.material.color.set(tone);
   fill.material.color.set(tone);
 }
-function done(i: number, f: number, note: number, soft = false): void {
-  $('hint').hidden = true;
-  if (motion) {
-    const [x, z] = center(i);
-    flock.scatter(new THREE.Vector3(x, floorY(Math.max(0, f + 1)), z));
-  }
+function done(i: number, f: number, note: number, what: Work): void {
+  hints.hide();
+  const [x, z] = center(i),
+    spot = new THREE.Vector3(x, floorY(Math.max(0, f + 1)), z);
+  if (motion) flock.scatter(spot);
   sync(true);
   puff(i, floorY(Math.max(0, f)));
-  pluck(note, soft);
+  const { side, near } = soundscape.hear(camera, spot);
+  work(what, side, near);
+  pluck(note, what === 'rubble', side);
 }
 function build(h: Hit): void {
   const { i, f } = target(h),
@@ -503,18 +589,19 @@ function build(h: Hit): void {
     return;
   }
   follow(i, f);
-  done(i, f, f + 3);
+  done(i, f, f + 3, 'brick');
   pops.set(i, { t: 0, from: topOf(i) > before ? Math.max(0.4, before / topOf(i)) : 0.95 });
 }
 function erase(h: Hit): void {
   const why = h.f < 0 ? town.setBase(h.i, 'erase') : town.removeRoom(h.i, h.f);
   if (why === null) {
-    done(h.i, h.f, 0, true);
+    done(h.i, h.f, 0, 'rubble');
     if (topOf(h.i)) pops.set(h.i, { t: 0, from: 0.95 });
   }
 }
 function paint(i: number): void {
-  if (painting() && town.setBase(i, tool as 'road' | 'water') === null) done(i, 0, (cellX(i) + cellZ(i)) % 5);
+  if (painting() && town.setBase(i, tool as 'road' | 'water') === null)
+    done(i, 0, (cellX(i) + cellZ(i)) % 5, tool === 'water' ? 'pour' : 'slab');
 }
 function paintTo(from: number, to: number): void {
   // kéo nhanh vẫn liền mạch: đi từng ô kề cạnh
@@ -551,7 +638,7 @@ const nav = navigation(
     hover(null);
     document.body.classList.toggle('exploring', free);
     $('explore').ariaPressed = String(free);
-    $('hint').hidden = true;
+    hints.hide();
     placeLights();
   },
 );
@@ -571,14 +658,64 @@ const rig = cameraRig(
     if (!point) return null;
     return { point, wall: Math.abs(hit?.face?.normal.y ?? 1) < 0.5, solid: point.y > seaEye };
   },
-  () => !nav.free,
+  () => !away(),
   painting,
 );
-$('explore').onclick = () => nav.setFree(!nav.free);
+/** Seat of the player in the train, once they have got on. */
+const ride = createRide(camera, canvas, railway.cars[1], GUESTS + 1, (on) => {
+  if (down && painting()) finish();
+  touches.clear();
+  down = null;
+  lift = 0;
+  controls.enabled = !on && !nav.free;
+  document.body.classList.toggle('riding', on);
+  hover(null);
+});
+const modes = createModes(nav, ride),
+  away = () => modes.away;
+const flight = createFlight(camera, controls, canvas);
+/** Goes down to the water beside the line, where the whole train passes by. */
+function watchTrain(): void {
+  nav.setFree(false);
+  rig.restore();
+  flight.go(TRAIN_VIEW.eye, TRAIN_VIEW.target);
+}
+/** Turns the view to a wonder in the sky, past the houses and not over them. */
+function watchSky(what: Wonder): void {
+  nav.setFree(false);
+  rig.restore();
+  const houses = views.map((v) => v.box).filter((_, i) => town.cells[i].t !== 'water' || town.cells[i].rooms.length),
+    box = houses.reduce((all, house) => all.union(house), new THREE.Box3());
+  const { aurora, nightLens } = atmosphere.uniforms;
+  const bearing = bearingOf(what, facing(camera), {
+    aurora: aurora.value,
+    lens: nightLens.value.x,
+    sun: air.day.sun,
+  });
+  const { eye, target } = skyView(camera, houses, what, bearing, townSide(what, bearing, air.day.sun), rig.holds);
+  flight.go(eye, target, box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()));
+}
+/** What the news tells of. Test pages stay quiet, unless they ask for one with `news`. */
+function comingUp(): News[] {
+  const asked = WONDERS.find((what) => what === query.get('news'));
+  if (sample) return asked ? [{ what: asked, here: false }] : [];
+  return wondersOf({
+    hour: daylight.hour,
+    at: weather.at,
+    auto: weather.choice === 'auto',
+    now: weather.now,
+    sun: (hour) => Math.sin(THREE.MathUtils.degToRad(height(hour))),
+    galaxy: { tonight: atmosphere.galaxyTonight, level: atmosphere.galaxy },
+  });
+}
+const newsBar = createNewsBar(watchSky);
+const trainBar = createTrainBar(ride, watchTrain),
+  roost = createRoost(flock);
+$('explore').onclick = modes.toggleWalk;
 $('overview').onclick = frameTown;
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (nav.free) return;
+  if (away()) return;
   touches.add(e.pointerId);
   if (touches.size > 1) {
     if (down && painting()) {
@@ -604,7 +741,7 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (nav.free) return;
+  if (away()) return;
   if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true;
   const rotating = down?.moved && !(down.button === 0 && painting());
   const h = rotating ? null : pick(e);
@@ -619,7 +756,7 @@ function finish(): void {
   save();
 }
 canvas.addEventListener('pointerup', (e) => {
-  if (nav.free) return;
+  if (away()) return;
   touches.delete(e.pointerId);
   if (!down) return;
   if (!down.moved && down.button === 1) {
@@ -634,6 +771,7 @@ canvas.addEventListener('pointerup', (e) => {
     }
   } else if (!down.moved && !(down.button === 0 && painting())) {
     const h = pick(e);
+    if (!h && ride.open(railway.timetable.trip) && railway.meets(ray.ray)) ride.getOn();
     if (h) {
       if (down.button === 2 || tool === 'erase') erase(h);
       else if (tool === 'house') build(h);
@@ -645,7 +783,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'touch') hover(null);
 });
 canvas.addEventListener('pointercancel', (e) => {
-  if (nav.free) return;
+  if (away()) return;
   touches.delete(e.pointerId);
   if (down) finish();
   down = null;
@@ -655,11 +793,15 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 controls.addEventListener('end', placeLights);
 
 // ---------- Giao diện ----------
+/** Low over the water in front of the station, clear of the town. */
+const TRAIN_VIEW = { eye: new THREE.Vector3(37, -0.1, -29), target: new THREE.Vector3(-4, 1.7, -52) };
 const TOOLS: Tool[] = ['house', 'road', 'water', 'erase'];
+const hints = createHints();
 function setTool(t: Tool): void {
   tool = t;
   for (const x of TOOLS) $(x).ariaPressed = String(x === t);
   $('colors').hidden = t !== 'house';
+  hints.tell(t);
   rig.setTouches();
 }
 const DRAG_KEY = 'bay-drag';
@@ -676,24 +818,10 @@ function setDrag(mode: DragMode, announce = true): void {
 }
 $('turn').onclick = () => setDrag('turn');
 $('move').onclick = () => setDrag('move');
-const swatches = C.walls.map((hex, n) => {
-  const b = Object.assign(document.createElement('button'), { className: 'sw' });
-  b.style.setProperty('--tone', hex);
-  b.onclick = () => setColor(n);
-  $('colors').append(b);
-  return b;
-});
-translated(() =>
-  swatches.forEach((b, n) => {
-    b.title = words().colours[n];
-    b.setAttribute('aria-label', words().wall(b.title));
-  }),
-);
+const palette = createPalette(C.walls, setColor);
 function setColor(n: number): void {
   color = n;
-  swatches.forEach((b, i) => {
-    b.ariaPressed = String(i === n);
-  });
+  palette.show(n);
 }
 for (const t of TOOLS) $(t).onclick = () => setTool(t);
 const travel = (ok: boolean) => {
@@ -718,10 +846,13 @@ $('clear').onclick = () => {
 weatherButton($('weather'), weather);
 const soundscape = createSoundscape(() => ({
   camera,
-  distance: nav.free ? 1 : controls.getDistance(),
+  distance: away() ? 1 : controls.getDistance(),
   air,
   birds: flock.birds,
   train: railway.heard,
+  hour: daylight.clock,
+  towers,
+  boats,
 }));
 for (const [id, what] of [
   ['sound', 'on'],
@@ -742,8 +873,9 @@ $('share').onclick = () => {
   );
 };
 addEventListener('keydown', (e) => {
+  if (ride.on) return;
   if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-    if (e.code === 'KeyF' || (e.key === 'Escape' && nav.free)) {
+    if (e.code === 'KeyF') {
       if (!e.repeat) $('explore').click();
       return;
     }
@@ -786,7 +918,7 @@ function resize(): void {
 addEventListener('resize', () => {
   const ratio = camera.aspect;
   resize();
-  if (Math.abs(Math.log(ratio / camera.aspect)) > 0.45 && !nav.free) frameView(camera.position.y <= seaEye + 0.05);
+  if (Math.abs(Math.log(ratio / camera.aspect)) > 0.45 && !away()) frameView(camera.position.y <= seaEye + 0.05);
 });
 
 // ---------- Bắt đầu ----------
@@ -808,6 +940,7 @@ function frameTown() {
   frameView(false);
 }
 function frameView(coast: boolean) {
+  flight.stop();
   nav.setFree(false);
   rig.restore();
   const azimuth = controls.getAzimuthalAngle();
@@ -883,7 +1016,26 @@ function frameView(coast: boolean) {
   camera.updateMatrixWorld();
 }
 frameTown();
-setupUI(frameTown);
+setupUI(frameTown, modes);
+createKeyboard({
+  town,
+  camera,
+  controls,
+  canvas,
+  ready: () => !away(),
+  center,
+  topOf,
+  mark: (i) => hover(i === null ? null : { i, f: town.cells[i].rooms.length - 1, face: 'top' }),
+  use(i, takeDown) {
+    const top: Hit = { i, f: town.cells[i].rooms.length - 1, face: 'top' };
+    if (takeDown || tool === 'erase') erase(top);
+    else if (tool === 'house') build(top);
+    else paint(i);
+    finish();
+  },
+});
+canvas.tabIndex = 0;
+canvas.setAttribute('role', 'application');
 $('coast').onclick = () => frameView(true);
 $('grid').onclick = () => {
   town.irregular = !town.irregular;
@@ -966,18 +1118,22 @@ renderer.setAnimationLoop((now) => {
   const birdsAt = profiler ? performance.now() : 0;
   // Gulls look for a roof at night, and in a storm.
   flock.animate(advancing ? dt : 0, Math.max(air.day.night, 0.7 * air.weather.storm), camera);
+  clowder.animate(advancing ? dt : 0, air.weather, camera);
   profiler?.elapsed('birdsMs', birdsAt);
-  if (!nav.free) {
-    rig.restore();
-    rig.limitOrbit();
+  if (!ride.on) {
+    if (!nav.free) {
+      rig.restore();
+      flight.update(dt);
+      rig.limitOrbit();
+    }
+    nav.update(dt);
+    if (!nav.free) rig.settle(dt);
   }
-  nav.update(dt);
-  if (!nav.free) rig.settle(dt);
-  if (lightFocus.distanceToSquared(nav.free ? camera.position : controls.target) > 1) placeLights();
+  if (lightFocus.distanceToSquared(away() ? camera.position : controls.target) > 1) placeLights();
   const plantsAt = profiler ? performance.now() : 0;
   for (const view of views)
     for (const m of view.group.children)
-      if (m instanceof Foliage && m.updateDetail(camera, innerHeight, elapsed)) renderer.shadowMap.needsUpdate = true;
+      if (m instanceof Foliage && m.updateDetail(camera, innerHeight)) renderer.shadowMap.needsUpdate = true;
   profiler?.elapsed('plantsMs', plantsAt);
   // Keep the placement preview light when it covers most of a close-up.
   const proximity = THREE.MathUtils.smoothstep(controls.getDistance(), 11, 35);
@@ -995,19 +1151,33 @@ renderer.setAnimationLoop((now) => {
   if (advancing) elapsed += dt;
   // With motion off the sky stands still, but a new choice still shows at once.
   updateSky(advancing ? dt : 0, passed, !advancing);
+  clocks.update(daylight.clock, pops.size > 0);
+  bounce.update(dt);
   if (Math.floor(elapsed) !== shownSecond) {
     shownSecond = Math.floor(elapsed);
     try {
-      if (!sample) localStorage.setItem('bay-hour', daylight.hour.toFixed(2));
+      if (!sample) {
+        // Rounded down, so that the last moment of a day does not become hour 24.
+        localStorage.setItem('bay-hour', String(Math.floor(daylight.hour * 100) / 100));
+        localStorage.setItem('bay-weather', weather.day);
+        localStorage.setItem('bay-train', String(railway.timetable.day));
+      }
     } catch {}
   }
-  mats.solid.userData.wind.value = elapsed;
-  harbor.animate(elapsed);
+  blow(elapsed, skyMood.breeze, air.weather);
+  harbor.animate(elapsed, sea.swell);
   railway.update(passed, daylight.mode === 'auto' ? daylight.hour : null, elapsed, air);
-  const refresh = elapsed - lastEcho > (railway.running ? 0.024 : 0.12);
+  ride.update(railway.timetable.trip, elapsed);
+  trainBar(railway.timetable.trip, railway.timetable.soon);
+  newsBar(dt, comingUp());
+  roost(railway.timetable.trip, air.day.night);
+  const refresh = elapsed - lastEcho > 0.12;
   if (refresh) lastEcho = elapsed;
   // Leave the mirror background transparent so the sea shader can blend the horizon.
   atmosphere.update(elapsed, air);
+  windowGlow.update(elapsed);
+  drips.update(elapsed, air.day.night, camera, renderer.domElement.height);
+  contacts.birds([...flock.landed(), ...clowder.resting()]);
   atmosphere.show(false);
   const shadow = renderer.shadowMap.needsUpdate;
   profiler?.mark('mirror');
@@ -1015,13 +1185,31 @@ renderer.setAnimationLoop((now) => {
   railway.show(false);
   smoke.show(false);
   lampGlow.show(false);
-  sea.draw(elapsed * 1000, air, atmosphere.galaxy, refresh || pops.size > 0 || renderer.shadowMap.needsUpdate);
+  windowGlow.show(false);
+  contacts.show(false);
+  stains.show(false);
+  puddles.show(false);
+  puddleGlow.show(false);
+  drips.show(false);
+  sea.draw(
+    elapsed * 1000,
+    air,
+    atmosphere.galaxy,
+    refresh || pops.size > 0 || renderer.shadowMap.needsUpdate,
+    railway.bounds,
+  );
   profiler?.mark('main');
   atmosphere.show(true);
   precipitation.show(true);
   railway.show(true);
   smoke.show(true);
   lampGlow.show(true);
+  windowGlow.show(true);
+  contacts.show(true);
+  stains.show(true);
+  puddles.show(true);
+  puddleGlow.show(true);
+  drips.show(true);
   cursor.visible = fill.visible = visible;
   boundary.line.visible = edge;
   draw(scene, ultra, air.day.night, fog, air.weather.mist, sunlight(air), profiler?.mark);

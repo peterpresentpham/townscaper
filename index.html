@@ -1,14 +1,18 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Vịnh Mây – Game xây thị trấn ven biển trên trình duyệt</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Vịnh Mây – Build a seaside town in your browser</title>
     <meta
       name="description"
-      content="Xây thị trấn nhỏ trên biển ngay trong trình duyệt. Bấm để dựng nhà, lát bến, mở kênh, rồi ngắm phố lúc hoàng hôn. Miễn phí, không cần cài đặt."
+      content="Build a small seaside town in your browser. Click to stack houses and open canals, then watch rain, sunsets and a train on the sea. Free, nothing to install."
     />
     <link rel="canonical" href="%SITE_URL%/" />
+    <!-- The game itself follows the language of the browser. The pages in vi/ and en/ each keep to one. -->
+    <link rel="alternate" hreflang="vi" href="%SITE_URL%/vi/" />
+    <link rel="alternate" hreflang="en" href="%SITE_URL%/en/" />
+    <link rel="alternate" hreflang="x-default" href="%SITE_URL%/" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="theme-color" content="#81bcc3" />
 
@@ -20,13 +24,13 @@
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Vịnh Mây" />
-    <meta property="og:locale" content="vi_VN" />
-    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="vi_VN" />
     <meta property="og:url" content="%SITE_URL%/" />
-    <meta property="og:title" content="Vịnh Mây – Game xây thị trấn ven biển trên trình duyệt" />
+    <meta property="og:title" content="Vịnh Mây – Build a seaside town in your browser" />
     <meta
       property="og:description"
-      content="Xây thị trấn nhỏ trên biển ngay trong trình duyệt. Bấm để dựng nhà, lát bến, mở kênh, rồi ngắm phố lúc hoàng hôn. Miễn phí, không cần cài đặt."
+      content="Build a small seaside town in your browser. Click to stack houses and open canals, then watch rain, sunsets and a train on the sea. Free, nothing to install."
     />
     <meta property="og:image" content="%SITE_URL%/og.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
@@ -34,7 +38,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Thị trấn bến cảng nhiều màu với các tháp cao và mái ngói đỏ soi bóng xuống biển trong game Vịnh Mây"
+      content="A colourful seaside town with towers and red tiled roofs in the game Vịnh Mây"
     />
     <meta name="twitter:card" content="summary_large_image" />
 
@@ -46,545 +50,79 @@
             "@type": "WebSite",
             "@id": "%SITE_URL%/#website",
             "name": "Vịnh Mây",
-            "alternateName": ["Vinh May", "Vịnh Mây Game"],
+            "alternateName": ["Cloud Bay", "Vinh May"],
             "url": "%SITE_URL%/",
-            "inLanguage": "vi"
+            "inLanguage": ["en", "vi"]
           },
           {
             "@type": ["VideoGame", "WebApplication"],
             "@id": "%SITE_URL%/#game",
             "name": "Vịnh Mây",
             "url": "%SITE_URL%/",
-            "description": "Xây thị trấn nhỏ trên biển ngay trong trình duyệt. Bấm để dựng nhà, lát bến, mở kênh, rồi ngắm phố lúc hoàng hôn. Miễn phí, không cần cài đặt.",
+            "description": "Build a small seaside town in your browser. Click to stack houses and open canals, then watch rain, sunsets and a train on the sea. Free, nothing to install.",
             "image": "%SITE_URL%/og.jpg",
-            "inLanguage": ["vi", "en"],
-            "genre": ["Xây dựng", "Thư giãn", "Sáng tạo"],
+            "inLanguage": ["en", "vi"],
+            "genre": ["City builder", "Relaxing", "Sandbox"],
             "playMode": "https://schema.org/SinglePlayer",
             "applicationCategory": "GameApplication",
             "operatingSystem": "Any",
-            "browserRequirements": "Trình duyệt hỗ trợ WebGL 2",
+            "browserRequirements": "Requires a browser with WebGL 2",
             "isAccessibleForFree": true,
-            "offers": { "@type": "Offer", "price": 0, "priceCurrency": "VND" },
+            "offers": { "@type": "Offer", "price": 0, "priceCurrency": "USD" },
             "isPartOf": { "@id": "%SITE_URL%/#website" }
           }
         ]
       }
     </script>
-    <style>
-      body {
-        margin: 0;
-        overflow: hidden;
-        font:
-          14px/1.4 system-ui,
-          sans-serif;
-        color: #24455a;
-        background: #81bcc3;
-      }
-      canvas {
-        position: fixed;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        display: block;
-        touch-action: none;
-      }
-      .bar,
-      #options {
-        position: fixed;
-        display: flex;
-        align-items: center;
-        background: #fffaf0ed;
-        border-radius: 24px;
-        box-shadow: 0 4px 14px #14394324;
-        padding: 4px;
-      }
-      #tools {
-        left: 50%;
-        bottom: 18px;
-        transform: translateX(-50%);
-      }
-      #menu {
-        right: 18px;
-        top: 18px;
-      }
-      button {
-        font: inherit;
-        color: inherit;
-        border: none;
-        background: transparent;
-        border-radius: 24px;
-        padding: 0;
-        min-width: 44px;
-        min-height: 44px;
-        cursor: pointer;
-      }
-      button:hover {
-        background: #e7e4da;
-      }
-      button[aria-pressed='true']:not(.sw),
-      button[aria-expanded='true'] {
-        background: #244960;
-        color: #fff;
-      }
-      button:disabled {
-        opacity: 0.32;
-        cursor: default;
-      }
-      button:focus-visible {
-        outline: 2px solid #244960;
-      }
-      svg {
-        display: block;
-        margin: auto;
-        fill: none;
-        stroke: currentColor;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-        stroke-width: 1.75;
-        width: 22px;
-        height: 22px;
-      }
-      #options {
-        right: 18px;
-        top: 78px;
-        max-height: calc(100dvh - 100px);
-        overscroll-behavior: contain;
-        overflow-y: auto;
-        flex-direction: column;
-        z-index: 1; /* above the hint, and the tools on a low screen */
-        min-width: 216px;
-        background: #fffaf0;
-        padding: 6px;
-        border-radius: 16px;
-      }
-      #options button {
-        display: flex;
-        flex: none;
-        align-items: center;
-        justify-content: space-between;
-        gap: 24px;
-        width: 100%;
-        min-height: 38px;
-        padding: 0 12px;
-        border-radius: 10px;
-        color: inherit;
-        background: transparent;
-        white-space: nowrap;
-      }
-      #options button:enabled:hover {
-        background: #e7e4da;
-      }
-      #options button:focus-visible {
-        outline-offset: -2px;
-      }
-      #options hr {
-        flex: none;
-        width: calc(100% - 24px);
-        height: 1px;
-        margin: 6px 0;
-        border: none;
-        background: #25455a26;
-      }
-      #options :is(kbd, .value) {
-        font: inherit;
-        font-size: 13px;
-        color: #526a76;
-      }
-      .switch:after {
-        content: '';
-        box-sizing: border-box;
-        width: 34px;
-        height: 20px;
-        border-radius: 10px;
-        background: radial-gradient(circle at 10px 50%, #fff 7px, #fff0 7.5px) #8a9ba3;
-        transition: background-color 0.15s;
-      }
-      .switch[aria-pressed='true']:after {
-        background-color: #244960;
-        background-position: 14px 0;
-      }
-      #options #clear {
-        color: #b0432a;
-      }
-      @media (pointer: coarse) {
-        #options button {
-          min-height: 44px;
-        }
-        #options kbd {
-          display: none;
-        }
-      }
-      #navigation {
-        display: none;
-        left: 50%;
-        bottom: 18px;
-        transform: translateX(-50%);
-        width: max-content;
-        max-width: calc(100vw - 32px);
-        padding-left: 16px;
-        gap: 12px;
-        font-size: 13px;
-      }
-      #navigation button {
-        flex: none;
-        padding: 0 14px;
-        color: white;
-        background: #244960;
-      }
-      .exploring:not(.photo) #navigation {
-        display: flex;
-      }
-      .divider {
-        width: 1px;
-        height: 24px;
-        margin: 0 6px;
-        background: #25455a33;
-      }
-      .moving canvas {
-        cursor: grab;
-      }
-      .exploring canvas {
-        cursor: crosshair;
-      }
-      .exploring :is(#tools, #colors, #undo, #redo, #clear, #grid),
-      .touch-help {
-        display: none;
-      }
-      @media (pointer: coarse) {
-        .touch-help {
-          display: inline;
-        }
-        .mouse-help {
-          display: none;
-        }
-      }
-      #colors {
-        left: 18px;
-        top: 50%;
-        transform: translateY(-50%);
-        flex-direction: column;
-        padding: 3px;
-      }
-      .sw {
-        min-width: 28px;
-        min-height: 30px;
-      }
-      .sw:after {
-        content: '';
-        display: block;
-        width: 18px;
-        height: 18px;
-        margin: auto;
-        border-radius: 50%;
-        background: var(--tone);
-        box-shadow: inset 0 -2px 0 #16234225;
-      }
-      .sw[aria-pressed='true']:after {
-        box-shadow:
-          0 0 0 2px #fffaf0,
-          0 0 0 3.5px #25455a;
-      }
-      /* Fingers need more room than a mouse. */
-      @media (pointer: coarse) {
-        .sw {
-          min-width: 35px;
-          min-height: 38px;
-        }
-        .sw:after {
-          width: 22px;
-          height: 22px;
-        }
-      }
-      #hint,
-      #toast {
-        position: fixed;
-        left: 50%;
-        transform: translateX(-50%);
-        background: #244960dd;
-        color: white;
-        border-radius: 20px;
-        padding: 8px 14px;
-        pointer-events: none;
-        width: max-content;
-        max-width: 78vw;
-        text-align: center;
-        font-size: 13px;
-      }
-      #hint:empty {
-        display: none;
-      }
-      #hint {
-        top: 18px;
-        animation: hide 1s 4s forwards;
-      }
-      @keyframes hide {
-        to {
-          opacity: 0;
-        }
-      }
-      #toast {
-        top: 82px;
-        opacity: 0;
-        transition: opacity 0.25s;
-      }
-      #toast.on {
-        opacity: 1;
-      }
-      [hidden],
-      .filming #hint,
-      .photo .bar,
-      .photo #options,
-      .photo #hint,
-      .photo #toast {
-        display: none !important;
-      }
-      /* Sits where the options button was, so the way back is easy to find. */
-      #exit,
-      #snapshotHere,
-      #recordHere {
-        display: none;
-        position: fixed;
-        right: 22px;
-        top: 22px;
-        background: #fffaf0b3;
-      }
-      #snapshotHere {
-        right: 74px;
-      }
-      #recordHere {
-        right: 126px;
-      }
-      #recordHere[aria-pressed='true'] {
-        background: #244960;
-      }
-      .photo :is(#exit, #snapshotHere, #recordHere) {
-        display: block;
-      }
-      :is(#exit, #snapshotHere, #recordHere:not([aria-pressed='true'])):is(:hover, :focus-visible) {
-        background: #fffaf0;
-      }
-      /* Shown while a video is being recorded: a red light, the time, and a square to stop. */
-      #recordStop {
-        position: fixed;
-        z-index: 2;
-        left: 18px;
-        top: 18px;
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        padding: 0 14px;
-        background: #fffaf0ed;
-        box-shadow: 0 4px 14px #14394324;
-        font-variant-numeric: tabular-nums;
-      }
-      #recordStop:hover {
-        background: #fffaf0;
-      }
-      #recordStop i {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: #d43d2a;
-        animation: blink 1.2s ease-in-out infinite alternate;
-      }
-      #recordStop b {
-        width: 12px;
-        height: 12px;
-        border-radius: 2px;
-        background: currentColor;
-      }
-      @keyframes blink {
-        from {
-          opacity: 0.35;
-        }
-      }
-      #flash {
-        position: fixed;
-        inset: 0;
-        z-index: 3;
-        background: #fff;
-        opacity: 0;
-        pointer-events: none;
-      }
-      /* The photo lies on the table like a print with a white border. */
-      #keepsake {
-        position: fixed;
-        z-index: 3;
-        right: 18px;
-        bottom: 18px;
-        box-sizing: border-box;
-        width: max-content;
-        max-width: calc(100vw - 24px);
-        padding: 10px 10px 6px;
-        border-radius: 14px;
-        background: #fffaf0;
-        box-shadow: 0 10px 34px #1c3a4a4d;
-        animation: develop 0.35s ease-out;
-      }
-      @keyframes develop {
-        from {
-          opacity: 0;
-          transform: translateY(18px) rotate(1.5deg);
-        }
-      }
-      :is(#keepsakePicture, #keepsakeFilm) {
-        display: block;
-        margin: auto;
-        max-width: min(320px, calc(100vw - 44px));
-        max-height: min(320px, 50dvh);
-        border-radius: 6px;
-      }
-      #keepsake > div {
-        display: flex;
-        align-items: center;
-        margin-top: 6px;
-      }
-      :is(#keepsakeSave, #keepsakeShare) {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 0 14px 0 10px;
-        white-space: nowrap;
-      }
-      #keepsakeClose {
-        margin-left: auto;
-      }
-      @media (max-width: 1000px) {
-        #hint {
-          top: 78px;
-        }
-        #menu {
-          right: 10px;
-          top: 10px;
-        }
-        #options {
-          right: 10px;
-          top: 70px;
-        }
-        #exit {
-          right: 14px;
-          top: 14px;
-        }
-        #snapshotHere {
-          right: 66px;
-          top: 14px;
-        }
-        #recordHere {
-          right: 118px;
-          top: 14px;
-        }
-        #recordStop {
-          left: 10px;
-          top: 70px;
-        }
-      }
-      @media (max-width: 600px), (max-height: 535px) {
-        #colors {
-          left: 50%;
-          top: auto;
-          bottom: 76px;
-          transform: translateX(-50%);
-          flex-direction: row;
-          max-width: calc(100vw - 32px);
-          overflow: auto;
-          scrollbar-width: none;
-        }
-        #tools {
-          bottom: 12px;
-        }
-        #hint {
-          font-size: 12px;
-        }
-        #keepsake {
-          right: 50%;
-          bottom: 12px;
-          translate: 50% 0;
-        }
-      }
-      @media (max-width: 345px) {
-        #menu button {
-          min-width: 40px;
-        }
-      }
-      @media (max-height: 535px) {
-        #colors {
-          bottom: 10px;
-          left: 10px;
-          transform: none;
-          max-width: calc(100vw - 340px);
-        }
-        #tools {
-          bottom: 10px;
-          left: auto;
-          right: 10px;
-          transform: none;
-        }
-        #hint {
-          display: none;
-        }
-      }
-      /* Read by screen readers and search engines only. */
-      .sr-only {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        margin: 0;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
-      #about {
-        position: fixed;
-        inset: 0;
-        z-index: 1;
-        overflow: auto;
-        padding: 24px max(24px, calc(50vw - 320px));
-        font-size: 16px;
-        background: #fffaf0;
-      }
-    </style>
+    <link rel="stylesheet" href="/src/ui/ui.css" />
   </head>
   <body>
-    <h1 class="sr-only" data-text="heading">Vịnh Mây: game xây thị trấn ven biển</h1>
+    <h1 class="sr-only" data-text="heading">Vịnh Mây: a game about building a seaside town</h1>
     <noscript>
       <main id="about">
-        <h2>Vịnh Mây là gì?</h2>
+        <h2>What is Vịnh Mây?</h2>
         <p>
-          Vịnh Mây là game xây thị trấn nhỏ trên biển, chơi miễn phí ngay trong trình duyệt, không cần cài đặt hay tài
-          khoản. Mỗi lần bấm là thêm một tầng nhà. Mái, cửa, ban công, cầu và cột chống tự ghép theo những gì xung
-          quanh.
+          Vịnh Mây ("Cloud Bay") is a free browser game about building a small seaside town, with nothing to install and
+          no account. Every click adds a storey. Roofs, doors, balconies, bridges and supports arrange themselves around
+          whatever you build.
         </p>
-        <h2>Cách chơi</h2>
+        <h2>How to play</h2>
         <ul>
-          <li>Phím 1 đến 4 chọn xây nhà, lát bến, mở kênh hoặc dỡ bỏ.</li>
-          <li>Bấm trái để xây, bấm phải để dỡ. Trên điện thoại, chạm để xây.</li>
-          <li>Bắt đầu từ một góc phố nhỏ hai bên kênh, hoặc chọn Xoá trắng trong menu Tuỳ chọn để tự xây từ đầu.</li>
+          <li>Keys 1 to 4 choose between houses, quays, canals and removing.</li>
+          <li>Click to build, right-click to remove. On a phone, tap to build.</li>
           <li>
-            Kéo để xoay, kéo chuột phải hoặc hai ngón để dời, phím R đổi vai hai cách kéo, cuộn hoặc chụm để phóng tới
-            chỗ đang chỉ.
+            Start from a small corner of a town by a canal, or clear it in the Options menu and start from nothing.
           </li>
           <li>
-            Ngày đêm tự trôi, mười phút một ngày. Trời có lúc nắng, mưa, giông, sương mù, tuyết. Đàn hải âu lượn quanh
-            phố, sáng và tối có chuyến tàu chạy ngang mặt biển.
+            Drag to turn, right-drag or use two fingers to move, press R to swap the two, scroll or pinch to zoom to
+            where you point.
+          </li>
+          <li>Without a mouse: arrow keys pick a cell, Enter builds, Delete removes, Shift and the arrow keys turn.</li>
+          <li>Click the train, or Get on when it arrives, to watch the town from a window seat.</li>
+          <li>
+            The game tells you when northern lights, a meteor shower, a rainbow, the Milky Way, snow or a thunderstorm
+            is on its way.
+          </li>
+          <li>
+            A day lasts ten minutes. The weather brings sun, rain, sunshowers, thunderstorms, fog and snow. Rain leaves
+            puddles that mirror houses and lamps. Seagulls circle the town, a few cats sleep on its window sills, and
+            every third day a train crosses the sea, by day and by night in turn.
           </li>
         </ul>
-        <h2>Lưu và chia sẻ</h2>
+        <h2>Save and share</h2>
         <p>
-          Phố được lưu trong trình duyệt. Chép link là chép cả thị trấn để gửi cho người khác. Phím P chụp ảnh phố, phím
-          V quay video.
+          Your town is saved in your browser. Copy the link to send the whole town to someone else. Press P for a photo
+          or V for a video.
         </p>
-        <p>Hãy bật JavaScript và dùng trình duyệt hỗ trợ WebGL 2 để chơi.</p>
-        <div lang="en">
-          <h2>In English</h2>
-          <p>
-            Vịnh Mây is a free browser game about building a small seaside town. Click to stack houses, lay quays and
-            open canals; roofs, doors, balconies and bridges arrange themselves. The game follows the language of your
-            browser, and the Options menu switches between English and Vietnamese. Please turn on JavaScript to play.
-          </p>
-        </div>
+        <p><a href="/en/">About Vịnh Mây</a></p>
+        <p>Please turn on JavaScript and use a browser with WebGL 2 to play.</p>
+        <p lang="vi">
+          Vịnh Mây có cả tiếng Việt, tự theo ngôn ngữ của trình duyệt. <a href="/vi/">Giới thiệu bằng tiếng Việt</a>.
+          Hãy bật JavaScript để chơi.
+        </p>
       </main>
     </noscript>
-    <div id="menu" class="bar">
+    <div id="menu" class="bar" role="toolbar" data-label="menu">
       <button id="explore" data-title="explore" aria-pressed="false"></button>
       <button id="snapshot" data-title="snapshot"></button>
       <button id="record" data-title="record" aria-pressed="false"></button>
@@ -596,21 +134,44 @@
       <span class="touch-help" data-text="walkTouch"></span>
       <button id="overview" data-text="overview"></button>
     </div>
+    <div id="train" class="bar" role="status" hidden>
+      <span id="trainNews"></span>
+      <button id="trainWatch" data-text="trainWatch"></button>
+      <button id="trainRide" data-text="trainRide" hidden></button>
+      <button id="trainLeave" data-text="trainLeave" hidden></button>
+      <button id="trainClose" data-title="trainClose"></button>
+    </div>
+    <div id="news" class="bar" role="status" hidden>
+      <span id="newsText"></span>
+      <button id="newsWatch" data-text="newsWatch"></button>
+      <button id="newsClose" data-title="trainClose"></button>
+    </div>
     <div id="options" hidden>
-      <button id="weather"><span data-text="weather"></span> <span class="value"></span></button>
-      <button id="ultra" class="switch" data-text="ultra"></button>
-      <button id="motion" class="switch" data-text="motion"></button>
-      <button id="sound" class="switch" data-text="sound"></button>
-      <button id="music" class="switch" data-text="music"></button>
-      <button id="grid" class="switch" data-text="grid"></button>
+      <div role="group" aria-labelledby="groupScene">
+        <h2 id="groupScene" data-text="groupScene"></h2>
+        <button id="weather"><span data-text="weather"></span> <span class="value"></span></button>
+        <button id="motion" class="switch" data-text="motion"></button>
+        <button id="ultra" class="switch" data-text="ultra"></button>
+      </div>
+      <div role="group" aria-labelledby="groupSound">
+        <h2 id="groupSound" data-text="groupSound"></h2>
+        <button id="sound" class="switch" data-text="sound"></button>
+        <button id="music" class="switch" data-text="music"></button>
+      </div>
+      <div role="group" aria-labelledby="groupView">
+        <h2 id="groupView" data-text="groupView"></h2>
+        <button id="frame"><span data-text="frame"></span> <kbd>Home</kbd></button>
+        <button id="coast"><span data-text="coast"></span> <kbd>B</kbd></button>
+        <button id="photo"><span data-text="photo"></span> <kbd>H</kbd></button>
+      </div>
+      <div role="group" aria-labelledby="groupTown">
+        <h2 id="groupTown" data-text="groupTown"></h2>
+        <button id="grid" class="switch" data-text="grid"></button>
+        <button id="share" data-text="share"></button>
+        <button id="clear" data-text="clear"></button>
+      </div>
+      <hr />
       <button id="language"><span data-text="language"></span> <span class="value"></span></button>
-      <hr />
-      <button id="frame"><span data-text="frame"></span> <kbd>Home</kbd></button>
-      <button id="coast"><span data-text="coast"></span> <kbd>B</kbd></button>
-      <button id="photo"><span data-text="photo"></span> <kbd>H</kbd></button>
-      <hr />
-      <button id="share" data-text="share"></button>
-      <button id="clear" data-text="clear"></button>
     </div>
     <button id="recordHere" data-title="record" aria-pressed="false"></button>
     <button id="snapshotHere" data-title="snapshot"></button>
@@ -627,15 +188,16 @@
       </div>
     </div>
     <div id="toast" role="status"></div>
-    <div id="hint" data-text="hintMouse"></div>
-    <div id="tools" class="bar">
+    <div id="hint" role="status" hidden></div>
+    <div id="said" class="sr-only" role="status"></div>
+    <div id="tools" class="bar" role="toolbar" data-label="tools">
       <button id="house" data-title="house"></button><button id="road" data-title="road"></button
       ><button id="water" data-title="water"></button><button id="erase" data-title="erase"></button>
       <span class="divider"></span>
       <button id="turn" data-title="turn" aria-pressed="true"></button
       ><button id="move" data-title="move" aria-pressed="false"></button>
     </div>
-    <div id="colors" class="bar"></div>
+    <div id="colors" class="bar" role="toolbar" data-label="colors"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

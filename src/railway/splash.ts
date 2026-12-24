@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { skyInGLSL } from '../environment/skyColour';
 import { waterline } from '../environment/sea';
 import { CAR } from './style';
-import { hazeGLSL } from './paint';
+import { hazeGLSL } from './passing';
 import { SPEED } from './timetable';
 
 const num = (n: number) => (n < 0 ? `(${n.toFixed(3)})` : n.toFixed(3));

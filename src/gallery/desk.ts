@@ -1,8 +1,11 @@
+import { Vector3 } from 'three';
 import { KINDS, type Sky, type WeatherKind } from '../environment/weather';
 import { CAR } from '../railway/style';
 import { placeAt, speedAt, TRIP } from '../railway/timetable';
+import { peal, STROKE, toll, TOWER } from '../sound/bells';
 import { cry, type Call } from '../sound/gulls';
 import { createMusic } from '../sound/music';
+import { createQuay, gulp, slap, strain } from '../sound/quay';
 import { createSea } from '../sound/sea';
 import { createRain } from '../sound/rain';
 import { strike } from '../sound/thunder';
@@ -10,7 +13,7 @@ import { createWind } from '../sound/wind';
 import { MIX, roughness, windForce } from '../sound/soundscape';
 import { prepare, sound, wake } from '../sound/speaker';
 import { branch, type Branch, type Stage } from '../sound/stage';
-import { pluck, shutter } from '../sound/touch';
+import { pluck, shutter, work } from '../sound/touch';
 import { bell, createTrain, horn } from '../sound/train';
 
 /** Seconds between two looks at the knobs, and how far ahead single sounds are placed, as in the game. */
@@ -94,6 +97,24 @@ export const LOOPS: Loop[] = [
     },
   },
   {
+    part: 'quay',
+    title: 'Bến đêm',
+    note: 'Dây buồm gõ cột, dây neo kẽo kẹt, nước ọc ạch dưới kè. Gió mạnh thì dây gõ dày hơn.',
+    knobs: [
+      { name: 'Đêm', value: 1 },
+      { name: 'Sức gió', value: 0.22 },
+      { name: 'Gần mặt nước', value: 0.5 },
+    ],
+    start(stage, out) {
+      const quay = createQuay(stage, out),
+        boats = [new Vector3(-1, 0, 0), new Vector3(1, 0, 0)];
+      return (t) => {
+        const [night, wind, close] = this.knobs.map((k) => k.value);
+        quay.tick(t, AHEAD, boats, ({ x }) => ({ side: 0.5 * x, near: 0.5 }), night, wind, close);
+      };
+    },
+  },
+  {
     part: 'train',
     title: 'Tàu chạy qua',
     note: 'Cả chuyến: còi từ xa, bánh qua mối ray, dừng ga, chuông rồi rời đi.',
@@ -160,14 +181,44 @@ export const SHOTS: Shots[] = [
       ['Còi dài', (s, out) => horn(s, out, s.ctx.currentTime + 0.02, 1.3)],
       ['Còi ngắn', (s, out) => horn(s, out, s.ctx.currentTime + 0.02, 0.35)],
       ['Chuông', (s, out) => bell(s, out, s.ctx.currentTime + 0.02)],
+      ['Hợp âm đón tàu', (s, out) => createMusic(s, out).greet(s.ctx.currentTime + 0.1)],
+    ],
+  },
+  {
+    part: 'bells',
+    title: 'Chuông tháp',
+    note: 'Tháp đồng hồ điểm lúc 0, 6, 12, 18 giờ. Tháp chuông đổ hồi lúc 8 và 17 giờ.',
+    buttons: [
+      ['Một tiếng', (s, out) => toll(s, out, s.ctx.currentTime + 0.1, TOWER)],
+      [
+        'Điểm 6 giờ',
+        (s, out) => {
+          for (let n = 0; n < 6; n++) toll(s, out, s.ctx.currentTime + 0.1 + n * STROKE, TOWER, 0, 0.5, 0.8);
+        },
+      ],
+      ['Đổ hồi', (s, out) => peal(s, out, s.ctx.currentTime + 0.1)],
+      ['Nghe từ xa', (s, out) => peal(s, out, s.ctx.currentTime + 0.1, 0.4, 0.1)],
+    ],
+  },
+  {
+    part: 'quay',
+    title: 'Tiếng ở bến',
+    note: 'Nghe riêng từng tiếng của bến đêm.',
+    buttons: [
+      ['Dây buồm', (s, out) => slap(s, out, s.ctx.currentTime + 0.05)],
+      ['Dây neo', (s, out) => strain(s, out, s.ctx.currentTime + 0.05)],
+      ['Nước dưới kè', (s, out) => gulp(s, out, s.ctx.currentTime + 0.05, 0, 1)],
     ],
   },
   {
     title: 'Thao tác',
-    note: 'Xây tầng càng cao thì nốt càng cao.',
+    note: 'Tiếng của vật liệu đi cùng nốt nhạc. Xây tầng càng cao thì nốt càng cao.',
     buttons: [
+      ['Xây nhà', () => (work('brick'), pluck(3))],
+      ['Lát bến', () => (work('slab'), pluck(2))],
+      ['Mở kênh', () => (work('pour'), pluck(1))],
+      ['Dỡ bỏ', () => (work('rubble'), pluck(0, true))],
       ...Array.from({ length: 8 }, (_, n): [string, () => void] => [`Tầng ${n + 1}`, () => pluck(n)]),
-      ['Xoá (nhẹ)', () => pluck(2, true)],
       ['Chụp ảnh', shutter],
     ],
   },
@@ -253,6 +304,8 @@ export function createDesk() {
       loopOf('sea').knobs[0].value = roughness(sky, HIGH);
       loopOf('wind').knobs[0].value = windForce(sky, HIGH);
       loopOf('rain').knobs[0].value = sky.rain;
+      loopOf('quay').knobs[0].value = Number(hours === 2);
+      loopOf('quay').knobs[1].value = windForce(sky, HIGH);
       loopOf('train').knobs[0].value = -TRIP;
       for (const loop of LOOPS)
         if ((loop.part === 'rain' && !sky.rain) || (loop.part === 'train' && !train)) stop(loop);

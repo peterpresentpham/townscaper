@@ -41,7 +41,8 @@ const SMALL_TURN = THREE.MathUtils.degToRad(2.5);
 const HOURS = { day: 10, dusk: 17.7, night: 22 };
 
 const { smoothstep, degToRad } = THREE.MathUtils;
-const height = (hour: number) => NOON_HEIGHT * Math.sin((Math.PI * (hour - 6)) / 12);
+/** Height of the sun in degrees. */
+export const height = (hour: number) => NOON_HEIGHT * Math.sin((Math.PI * (hour - 6)) / 12);
 
 function bearing(hour: number) {
   const [rise, morning, set] = BEARINGS;
@@ -100,6 +101,10 @@ export function createDaylight(mode: Mode, hour = 8) {
     },
     get hour() {
       return hour;
+    },
+    /** What a clock in the town shows. */
+    get clock() {
+      return mode === 'auto' ? hour : HOURS[mode];
     },
     choose(next: Mode) {
       if (mode !== 'auto' && next === 'auto') hour = HOURS[mode];

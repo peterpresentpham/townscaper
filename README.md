@@ -19,12 +19,13 @@ Vịnh Mây ("Cloud Bay") is inspired by [Townscaper](https://oskarstalberg.com/
 
 - Two grid styles, 10 wall colours, towers, courtyards, bridges and houses on stilts over the water.
 - Living water: clear shallows, foam rolling in, glints of sun and moon, and rougher waves in a storm.
-- Solid drifting clouds catch the light, let sunbeams through and mirror in the sea. Nights bring stars, shooting stars and, now and then, the Milky Way.
+- Solid drifting clouds catch the light, let sunbeams through and mirror in the sea. Nights bring stars, shooting stars and, now and then, the Milky Way, a meteor shower or northern lights.
 - A full day passes every ten minutes, with moving shadows, sunrise, sunset and moonlight.
-- Changing weather: clear skies, clouds, rain, thunderstorms, fog and snow that settles on the roofs.
-- A free camera and a sea-level view. Seagulls fly round the town, and twice a day a train crosses the sea and calls at a small station that fades in and out with it.
-- A soundscape made in code: waves, wind, rain, thunder, gulls, the passing train and quiet piano music.
+- Changing weather: clear skies, clouds, rain, sunshowers with a rainbow, thunderstorms, fog and snow that settles on the roofs.
+- A free camera and a sea-level view. Seagulls fly round the town, a few cats sleep on its window sills and stroll along the quays, and every third day, by night and by day in turn, a train crosses the sea and calls at a small station that fades in and out with it. Get on and watch the town go by from a window seat.
+- A soundscape made in code: waves, wind, rain, thunder, gulls, tower bells, ropes tapping masts at night, the passing train and quiet piano music.
 - Available in English and Vietnamese, with a switch in the Options menu.
+- Playable with a mouse, by touch, or with the keyboard alone.
 - Towns are saved in your browser. Copy the link to share the whole town.
 - Press P to take a photo of your town, or V to start and stop a video. Then save or share it.
 

@@ -1,3 +1,6 @@
+import { DAY_LENGTH } from './daylight.ts';
+import { createForecast, type NightEvent } from './forecast.ts';
+
 /** What the sky is doing right now. Every level runs from 0 to 1 and changes gradually. */
 export interface Weather {
   overcast: number;
@@ -13,37 +16,42 @@ export interface Weather {
   /** Brightness of a lightning flash. */
   flash: number;
   rainbow: number;
+  /** Rare events of the night. */
+  meteors: number;
+  aurora: number;
 }
 export type Sky = Pick<Weather, 'overcast' | 'rain' | 'snow' | 'mist' | 'storm'>;
-interface Kind {
-  sky: Partial<Sky>;
-  /** Chance of being picked next, and how long it stays, in seconds. */
-  odds: number;
-  stay: [number, number];
-}
 
 export const KINDS = {
-  clear: { sky: {}, odds: 5, stay: [90, 160] },
-  cloudy: { sky: { overcast: 0.75 }, odds: 2, stay: [55, 85] },
-  rain: { sky: { overcast: 0.95, rain: 0.55, mist: 0.15 }, odds: 2, stay: [55, 85] },
-  storm: { sky: { overcast: 1, rain: 1, mist: 0.2, storm: 1 }, odds: 1, stay: [55, 75] },
-  fog: { sky: { overcast: 0.5, mist: 1 }, odds: 1, stay: [45, 65] },
-  snow: { sky: { overcast: 0.8, snow: 1, mist: 0.2 }, odds: 1, stay: [70, 100] },
-} satisfies Record<string, Kind>;
+  clear: { sky: {} },
+  cloudy: { sky: { overcast: 0.75 } },
+  rain: { sky: { overcast: 0.95, rain: 0.55, mist: 0.15 } },
+  /** Rain out of a few clouds, with the sun still shining. */
+  sunshower: { sky: { overcast: 0.2, rain: 0.42 } },
+  storm: { sky: { overcast: 1, rain: 1, mist: 0.2, storm: 1 } },
+  fog: { sky: { overcast: 0.5, mist: 1 } },
+  snow: { sky: { overcast: 0.8, snow: 1, mist: 0.2 } },
+} satisfies Record<string, { sky: Partial<Sky> }>;
 export type WeatherKind = keyof typeof KINDS;
 export type WeatherChoice = WeatherKind | 'auto';
 export const CHOICES = ['auto', ...Object.keys(KINDS)] as WeatherChoice[];
 
+/** On days shorter than ten minutes the sky changes faster, or the rain would be over before its clouds are there. */
+const HURRY = Math.max(1, 600 / DAY_LENGTH);
 /** Change per second of the sky, and of water and snow building up and going away. */
-const SKY_RATE = 0.16;
-/** Clouds gather more slowly than rain sets in. */
-export const CLOUD_RATE = 0.06;
+const SKY_RATE = 0.16 * HURRY;
+/** Clouds gather far more slowly than rain sets in, so that they are seen to grow instead of popping up. */
+export const CLOUD_RATE = 0.035 * HURRY;
+/** Morning fog comes and goes by itself over an hour or so of the game. */
+const FOG_RATE = 0.03 * HURRY;
 const WET_RATE = 0.12,
   DRY_RATE = 0.03;
 const SNOW_RATE = 0.045,
   MELT_RATE = 0.05,
   WASH_RATE = 0.12;
 const RAINBOW_STAY = 35;
+/** Northern lights and meteor showers build up over some twenty seconds. */
+const EVENT_RATE = 0.05 * HURRY;
 /** Quiet time between flashes. Kept long: quick flashes are unsafe for some players. */
 const FLASH_GAP: [number, number] = [7, 15];
 
@@ -51,7 +59,11 @@ const FLASH_GAP: [number, number] = [7, 15];
 const between = ([a, b]: [number, number]) => a + Math.random() * (b - a);
 const near = (from: number, to: number, by: number) => (from < to ? Math.min(to, from + by) : Math.max(to, from - by));
 
-export function createWeather(choice: WeatherChoice, thunder: () => void) {
+/**
+ * On `auto` the weather follows the forecast, which starts at `hour` of its first day. With `saved`, a `day` from
+ * an earlier visit, that day goes on.
+ */
+export function createWeather(choice: WeatherChoice, thunder: () => void, hour = 8, saved = '') {
   const now: Weather = {
     overcast: 0,
     coming: 0,
@@ -63,9 +75,14 @@ export function createWeather(choice: WeatherChoice, thunder: () => void) {
     frost: 0,
     flash: 0,
     rainbow: 0,
+    meteors: 0,
+    aurora: 0,
   };
-  let kind: WeatherKind = choice === 'auto' ? 'clear' : choice;
-  let left = between(KINDS.clear.stay) / 2;
+  // eslint-disable-next-line no-restricted-properties -- passing weather never shapes the town
+  const forecast = createForecast(() => Math.random(), saved);
+  /** An event that test pages keep on showing. */
+  let shown: NightEvent | undefined;
+  let kind: WeatherKind = choice === 'auto' ? forecast.at(hour) : choice;
   let sinceFlash = Infinity,
     nextFlash = between(FLASH_GAP),
     rainbowLeft = 0;
@@ -73,13 +90,13 @@ export function createWeather(choice: WeatherChoice, thunder: () => void) {
   function turn(next: WeatherKind) {
     if (now.rain > 0.3 && (next === 'clear' || next === 'cloudy')) rainbowLeft = RAINBOW_STAY;
     kind = next;
-    left = between(KINDS[kind].stay as [number, number]);
   }
-  function pickNext() {
-    const others = (Object.keys(KINDS) as WeatherKind[]).filter((k) => k !== kind);
-    // eslint-disable-next-line no-restricted-properties -- passing weather never shapes the town
-    let roll = Math.random() * others.reduce((sum, k) => sum + KINDS[k].odds, 0);
-    return others.find((k) => (roll -= KINDS[k].odds) < 0) ?? 'clear';
+  /** Moves the clock on by `passed` seconds, or to `time` where the game knows the hour. */
+  function follow(passed: number, time: number | null) {
+    const before = hour;
+    hour = time ?? (hour + (passed * 24) / DAY_LENGTH) % 24;
+    // Whole days go by while the page is hidden.
+    forecast.turn(Math.max(Number(hour < before), Math.floor(passed / DAY_LENGTH)));
   }
   const goal = (key: keyof Sky) => (KINDS[kind].sky as Partial<Sky>)[key] ?? 0;
 
@@ -91,20 +108,36 @@ export function createWeather(choice: WeatherChoice, thunder: () => void) {
     get choice() {
       return choice;
     },
+    /** Today's forecast, short enough to save. */
+    get day() {
+      return forecast.code;
+    },
+    /** What an hour of today will bring, as far as it is decided. */
+    at(time: number) {
+      return { kind: choice === 'auto' ? forecast.at(time) : kind, event: shown ?? forecast.tonight(time) };
+    },
     choose(next: WeatherChoice) {
       choice = next;
       if (next !== 'auto') turn(next);
     },
-    /** With `instant`, the chosen weather is shown at once, including wet streets and settled snow. */
-    update(dt: number, instant = false) {
-      if (choice === 'auto' && (left -= dt) <= 0) turn(pickNext());
+    /** For test pages: this event for as long as it is night, or what the forecast says. */
+    show(event?: NightEvent) {
+      shown = event;
+    },
+    /**
+     * With `instant`, the chosen weather is shown at once, including wet streets and settled snow. `passed` also
+     * counts the time the page was hidden. `time` is the hour of the day, or null while that stands still.
+     */
+    update(dt: number, instant = false, passed = dt, time: number | null = null) {
+      follow(passed, time);
+      if (choice === 'auto' && forecast.at(hour) !== kind) turn(forecast.at(hour));
       const by = instant ? 1 : dt * SKY_RATE;
       const falling = !instant && Math.max(now.rain, now.snow) > 0.1;
-      now.coming = Math.max(goal('overcast'), falling ? 0.7 : 0);
+      now.coming = Math.max(goal('overcast'), falling ? Math.min(0.7, now.overcast) : 0);
       now.overcast = near(now.overcast, now.coming, instant ? 1 : dt * CLOUD_RATE);
-      now.mist = near(now.mist, goal('mist'), by);
+      now.mist = near(now.mist, goal('mist'), choice === 'auto' && !instant ? dt * FOG_RATE : by);
       // Clouds gather before anything falls, and the shower ends before they part.
-      const ready = now.overcast > 0.6;
+      const ready = now.overcast > Math.min(0.6, 0.8 * goal('overcast'));
       now.rain = near(now.rain, ready ? goal('rain') : 0, by);
       now.snow = near(now.snow, ready ? goal('snow') : 0, by);
       now.storm = near(now.storm, ready ? goal('storm') : 0, by);
@@ -118,8 +151,12 @@ export function createWeather(choice: WeatherChoice, thunder: () => void) {
       }
 
       rainbowLeft = Math.max(0, rainbowLeft - dt);
-      const bow = rainbowLeft > 8 ? 1 - now.overcast * 0.6 : 0;
+      const bow = rainbowLeft > 8 || (kind === 'sunshower' && now.rain > 0.2) ? 1 - now.overcast * 0.6 : 0;
       now.rainbow = near(now.rainbow, bow, dt * 0.15);
+
+      const event = shown ?? forecast.tonight(hour);
+      for (const key of ['meteors', 'aurora'] as const)
+        now[key] = near(now[key], Number(event === key), instant ? 1 : dt * EVENT_RATE);
 
       sinceFlash += dt;
       if (now.storm > 0.7 && (nextFlash -= dt) <= 0) {
