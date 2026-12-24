@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { screenPass, whenReady } from '../render/prepare';
+import { breathe, screenPass, whenReady } from '../render/prepare';
 
 /** The picture goes all the way along the band, and this many degrees to each side of it. */
 const SIDE = 45;
@@ -146,15 +146,21 @@ export function createMilkyWay(renderer: THREE.WebGLRenderer, noise: THREE.Textu
   const quad = screenPass(renderer, material),
     wide = target.width / STRIPS;
   let done = 0;
-  function paint(strips: number) {
+  /** Paints the next strip, if there is one left. */
+  function work() {
     if (done >= STRIPS) return;
-    target.scissor.set(done * wide, 0, strips * wide, target.height);
+    target.scissor.set(done * wide, 0, wide, target.height);
     renderer.setRenderTarget(target);
     quad.render(renderer);
     renderer.setRenderTarget(null);
-    done += strips;
+    done++;
   }
-  const finish = () => paint(STRIPS - done);
+  const finish = () => {
+    while (done < STRIPS) {
+      work();
+      breathe(renderer);
+    }
+  };
   whenReady(finish);
   return {
     texture: target.texture,
@@ -164,8 +170,7 @@ export function createMilkyWay(renderer: THREE.WebGLRenderer, noise: THREE.Textu
       for (const [key, value] of Object.entries(shape())) uniforms[key].value = value;
       done = 0;
     },
-    /** Paints the next strip, if there is one left. */
-    work: () => paint(1),
+    work,
     /** Paints all that is left at once. */
     finish,
   };

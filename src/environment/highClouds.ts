@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { screenPass, whenReady } from '../render/prepare';
+import { breathe, screenPass, whenReady } from '../render/prepare';
 import { sheetNoiseGLSL } from './sheetNoise';
 
 const SIZE = 2048;
@@ -32,6 +32,7 @@ export function createHighClouds(renderer: THREE.WebGLRenderer, seed: number) {
   whenReady(() => {
     renderer.setRenderTarget(target);
     quad.render(renderer);
+    breathe(renderer);
     renderer.setRenderTarget(null);
     material.dispose();
     quad.dispose();

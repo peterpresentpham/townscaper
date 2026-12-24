@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { screenPass, whenReady } from '../render/prepare';
+import { breathe, screenPass, whenReady } from '../render/prepare';
 
 const SIZE = 128;
 
@@ -97,6 +97,7 @@ function block(renderer: THREE.WebGLRenderer, drawing: string) {
       material.uniforms.slice.value = (z + 0.5) / SIZE;
       renderer.setRenderTarget(target, z);
       quad.render(renderer);
+      breathe(renderer);
     }
     renderer.setRenderTarget(null);
     quad.dispose();

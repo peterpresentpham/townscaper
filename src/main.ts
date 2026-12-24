@@ -1090,7 +1090,7 @@ const keepsake = createKeepsake(),
   snapshot = createSnapshot(canvas, keepsake, toast),
   recorder = createRecorder(canvas, keepsake, toast);
 renderer.setAnimationLoop((now) => {
-  loading.tick(fence.done);
+  if (loading.holds(fence.done)) return;
   // Tests step through frames by hand, so there every frame counts.
   if (motion || loading.open || snapshot.waiting || recorder.running) rest.wake();
   else if (!profiling && rest.resting()) {

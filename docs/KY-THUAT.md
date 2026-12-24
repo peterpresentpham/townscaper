@@ -211,6 +211,7 @@ Thay cho lớp sáng trời đều của Three.js trên nhà, cây và thuyền.
 - **Nhịp:** card đồ hoạ không kịp tần số màn hình thì `pace` vẽ cách một nhịp cho đều, rồi thử lại khi card rảnh. Trang có `profile` không qua `pace`.
 - **Đứng yên:** tắt Chuyển động và không ai chạm vào thì `rest` ngừng vẽ. Thứ gì đổi hình mà không qua chuột, phím hay camera thì phải gọi `rest.wake()`.
 - **Shader:** mọi shader được gửi đi dựng song song lúc mở trang, dựng xong hết mới vẽ khung hình đầu ([prepare.ts](../src/render/prepare.ts)). Dùng tới một shader chưa xong thì cả trang đứng chờ nó. Vật trong cảnh do `draw.warm()` lo, vật thêm vào sau phải đưa vào `extras`. Lượt vẽ phủ cả ảnh thì tạo bằng `screenPass()`, thứ chỉ vẽ một lần lúc mở trang thì bọc trong `whenReady()`. Đừng bật tắt `visible` của đèn, vì số đèn đổi thì mọi shader phải dựng lại.
+- **Chia nhỏ việc nặng:** lượt vẽ nặng lặp nhiều lần trong một khung hình thì gọi `breathe()` sau mỗi lần. Card điện thoại bỏ dở một khối việc quá dài mà không báo lỗi. Các ảnh ghi cùng lúc bị trống theo, làm nhà đen, mất nắng và biển loang từng mảng (gặp trên Samsung Xclipse 530). Máy tính không bị nên phải thử trên điện thoại thật.
 - **Bóng ở khe:** `creases` chỉ tính cho một phần tư số điểm, `finish` trải ra theo từng mặt, ở mép thì tính đủ.
 - **Nâng cấp Three.js:** `thriftyLight` sửa một đoạn shader của thư viện. Đoạn đó đổi thì nó báo lỗi ngay.
 

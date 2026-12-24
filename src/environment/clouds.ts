@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { screenPass, whenReady } from '../render/prepare';
+import { breathe, screenPass, whenReady } from '../render/prepare';
 import { createCloudMap, MAP_PIECES } from './cloudMap';
 import { createCloudNoise } from './cloudNoise';
 import { cloudState, copyState, createPicture, drawStrip, type CloudState } from './cloudPictures';
@@ -126,8 +126,8 @@ export function createClouds(renderer: THREE.WebGLRenderer, mood: SkyMood) {
 
   function draw(n: number) {
     aim(whole);
-    if (n >= PIECES) return rays.draw(n - PIECES, pictures.next.target.texture);
-    drawStrip(renderer, quad, pictures.next, n, PIECES);
+    if (n >= PIECES) rays.draw(n - PIECES, pictures.next.target.texture);
+    else drawStrip(renderer, quad, pictures.next, n, PIECES);
   }
   /**
    * How everything will stand in `ahead` seconds. A picture of the whole sky takes that long to appear, and without
@@ -279,7 +279,10 @@ export function createClouds(renderer: THREE.WebGLRenderer, mood: SkyMood) {
       if (last < 0) {
         begin(seconds, seconds, air);
         rays.aim(day.sun);
-        for (; piece < ALL; piece++) draw(piece);
+        for (; piece < ALL; piece++) {
+          draw(piece);
+          breathe(renderer);
+        }
         swap();
         uniforms.cloudsBefore.value = uniforms.cloudsAfter.value;
         pictures.before.moment = seconds;
@@ -292,7 +295,10 @@ export function createClouds(renderer: THREE.WebGLRenderer, mood: SkyMood) {
         hurry = 0;
       } else if (hurry < 2 * HURRY) {
         hurry++;
-        while (piece < Math.min(ALL, (hurry / HURRY) * ALL)) draw(piece++);
+        while (piece < Math.min(ALL, (hurry / HURRY) * ALL)) {
+          draw(piece++);
+          breathe(renderer);
+        }
         if (hurry === HURRY) settle();
         if (hurry >= HURRY) uniforms.cloudFade.value = hurry / HURRY - 1;
         if (hurry === 2 * HURRY) {

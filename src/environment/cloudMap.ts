@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { screenPass } from '../render/prepare';
+import { breathe, screenPass } from '../render/prepare';
 import { sheetNoiseGLSL } from './sheetNoise';
 
 const SIZE = 2048;
@@ -70,6 +70,7 @@ export function createCloudMap(renderer: THREE.WebGLRenderer) {
       renderer.setRenderTarget(target);
       quad.render(renderer);
       renderer.setRenderTarget(null);
+      breathe(renderer);
       piece++;
     },
   };

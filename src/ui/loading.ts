@@ -4,6 +4,8 @@ import { words } from './language';
 const BEHIND = 3;
 /** Milliseconds to wait for the loading screen to be painted. A page in a hidden tab never paints. */
 const PAINTED = 150;
+/** Milliseconds the card gets to finish those pictures. After that the screen goes in any case. */
+const FINISHES = 3000;
 
 /**
  * The loading screen from index.html. Test pages take it away at once: their pictures must not show it fading.
@@ -12,6 +14,7 @@ export function createLoading(fades: boolean) {
   const screen = document.getElementById('loading')!,
     state = screen.querySelector('.state')!;
   let left = BEHIND,
+    since = 0,
     open = true;
   state.textContent = words().loading;
   // Without this the screen would stand there for ever when the game cannot run.
@@ -44,9 +47,16 @@ export function createLoading(fades: boolean) {
     drawn() {
       left--;
     },
-    /** Call on every tick. `done` tells whether the card has finished the last picture, so none is missing below. */
-    tick(done: () => boolean) {
-      if (open && (!fades || (left <= 0 && done()))) lift();
+    /**
+     * Call on every tick. True while the game has to wait with the next picture, until the card is `done` with the
+     * last one. If it kept drawing, a slow card would never be done, and this screen would never go.
+     */
+    holds(done: () => boolean) {
+      if (!open || (fades && left > 0)) return false;
+      since ||= performance.now();
+      if (fades && !done() && performance.now() - since < FINISHES) return true;
+      lift();
+      return false;
     },
   };
 }

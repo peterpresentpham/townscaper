@@ -8,6 +8,9 @@ const PATIENCE = 20_000;
 let building: Promise<unknown>[] = [],
   waiting: (() => void)[] = [],
   ready = false;
+/** The graphics card gets heavy draws in batches of this many. */
+const BATCH = 8;
+let drawn = 0;
 const nowhere = new THREE.Camera();
 let blank: THREE.WebGLRenderTarget | undefined;
 
@@ -26,6 +29,15 @@ export function screenPass(renderer: THREE.WebGLRenderer, material: THREE.Materi
     renderer.setRenderTarget(before);
   }
   return pass;
+}
+
+/**
+ * Call after each of many heavy draws in one go. Phones give up on a batch of work that takes the graphics card
+ * too long, without any error. Pictures that were loaded or painted along with it are then left empty, and
+ * walls turn black. In small batches everything gets done, and looks the same.
+ */
+export function breathe(renderer: THREE.WebGLRenderer) {
+  if (++drawn % BATCH === 0) renderer.getContext().finish();
 }
 
 /** Paints something once the shaders are there, in the order asked for. From then on, at once. */
