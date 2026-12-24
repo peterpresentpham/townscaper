@@ -2,7 +2,7 @@
 // and a round through the modes leaves the town and the camera as they were.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-const url = process.env.BENCH_URL || 'http://127.0.0.1:3002/';
+const url = process.env.BENCH_URL || 'http://localhost:3002/';
 const SIZES = [
   [360, 800, true],
   [390, 844, true],

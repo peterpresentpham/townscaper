@@ -94,12 +94,29 @@ export const cloudsGLSL = `
     vec4 c=textureLod(picture,spotIn(area,cloudSpot(blownFrom(d,far,shift))),0.);
     return vec4(c.rg,c.b*c.a,c.a);
   }
+  // The smallest copy of a picture that distances are read from: each step halves it.
+  const float SOFTEST=6.;
   // A picture tells how far away its clouds are, but only at the place where they stood back then.
   // So guess the place, read the distance there, and guess again. \`far\` comes in and goes out better.
   // \`edge\` is 1 at the outline of a firm cloud, and 0 inside it and in a thin veil.
   vec4 blown(sampler2D picture, vec4 area, vec3 d, vec2 shift, int guesses, inout float far, out float edge){
     edge=0.;
     vec2 aside=vec2(.0009,.003)*(area.z<1.?vec2(.5):vec2(1.));
+    if(area.z>=1.){
+      // The picture of the whole sky is up to two spans old or early, and the wind carries near clouds a long way
+      // in that time. With the exact distances, neighbours at the outline of a cloud would be carried to quite
+      // different places, and the sky would tear. So the further they go, the softer the distances are read.
+      float wide=float(textureSize(picture,0).x)/6.2831853, blur=0.;
+      vec2 at;
+      for(int i=0;i<guesses;i++){
+        at=cloudSpot(blownFrom(d,far,shift));
+        blur=clamp(log2(1.+wide*length(shift)/max(far,.7)),0.,SOFTEST);
+        far=mix(far,textureLod(picture,at,blur).b*72.,i==0?1.:.7);
+      }
+      at=cloudSpot(blownFrom(d,far,shift));
+      edge=smoothstep(.04,.30,abs(textureLod(picture,at+aside,0.).a-textureLod(picture,at-aside,0.).a));
+      return pictured(picture,area,d,far,shift);
+    }
     // Close by, the wind carries a cloud so far that guessing may end anywhere, and neighbouring pixels would
     // show a spray of dots. There the line of sight is followed outwards to the first cloud it meets.
     if(length(shift)>.05*far){
@@ -126,7 +143,7 @@ export const cloudsGLSL = `
   // 1 inside the part of the sky a close picture shows, fading out towards its rim.
   float within(vec4 area, vec2 at){
     if(area.z<=0.) return 0.;
-    vec2 k=spotIn(area,at), rim=smoothstep(vec2(0.),vec2(.05),k)*(1.-smoothstep(vec2(.95),vec2(1.),k));
+    vec2 k=spotIn(area,at), rim=smoothstep(vec2(0.),vec2(.11,.05),k)*(1.-smoothstep(vec2(.89,.95),vec2(1.),k));
     return rim.x*(area.y<=0.?1.-smoothstep(.95,1.,k.y):rim.y);
   }
   // How solid the cloud is in each of the four pictures, whether its outline is here, and how much each

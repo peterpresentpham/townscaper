@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass, whenReady } from '../render/prepare';
 
 /** The picture goes all the way along the band, and this many degrees to each side of it. */
 const SIDE = 45;
@@ -143,7 +143,7 @@ export function createMilkyWay(renderer: THREE.WebGLRenderer, noise: THREE.Textu
         gl_FragColor=vec4(col,1.);
       }`,
   });
-  const quad = new FullScreenQuad(material),
+  const quad = screenPass(renderer, material),
     wide = target.width / STRIPS;
   let done = 0;
   function paint(strips: number) {
@@ -155,7 +155,7 @@ export function createMilkyWay(renderer: THREE.WebGLRenderer, noise: THREE.Textu
     done += strips;
   }
   const finish = () => paint(STRIPS - done);
-  finish();
+  whenReady(finish);
   return {
     texture: target.texture,
     /** Starts on another picture. Only while nobody sees it, as the old one is painted over. */

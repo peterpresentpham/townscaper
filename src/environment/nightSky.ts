@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { auroraGLSL, createAurora } from './aurora';
-import { createMeteors, meteorsGLSL } from './meteors';
 import { milkyWayGLSL, type MilkyWay } from './milkyWay';
 import { aimLens, facing, halfAcross, nightLensGLSL } from './nightLens';
 
@@ -18,15 +17,16 @@ const VARIED = { steep: [-10, 10], heart: [-5, 5], aside: [-0.2, 0.06] };
 /** The sky turns round this pole, in radians a second. */
 const POLE = new THREE.Vector3(0.75, 0.5, 0.43).normalize();
 const TURN = 0.0014;
+/** How bright the Milky Way is behind a shower of shooting stars. */
+const BEHIND = 0.7;
 /** The column hardly turns at all, so that it keeps its place until morning. */
 const COLUMN_TURN = 0.0002;
 
-/** The moon, the Milky Way, shooting stars and northern lights. The stars themselves are in stars.ts. */
+/** The moon, the Milky Way and northern lights. The stars are in stars.ts, shooting stars in meteors.ts. */
 export const nightGLSL = `
   uniform mat3 starFrame;
   ${nightLensGLSL}
   ${milkyWayGLSL}
-  ${meteorsGLSL}
   ${auroraGLSL}
   // s is a place in the sky, already seen through the lens.
   vec3 galaxyAt(vec3 s){
@@ -63,10 +63,11 @@ const pointAt = (round: number, up: number, out: THREE.Vector3) =>
 export interface NightPlan {
   galaxy: 'sometimes' | 'always' | 'never';
   varied: boolean;
+  /** Whether shooting stars will rain tonight. The sky is then full of stars, with a faint Milky Way. */
+  shower?: () => boolean;
 }
 export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
-  const meteors = createMeteors(chance),
-    lights = createAurora();
+  const lights = createAurora();
   const uniforms = {
     nightLens: { value: new THREE.Vector3(0, 1, 1) },
     nightView: { value: 0 },
@@ -75,7 +76,6 @@ export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
     starFrame: { value: new THREE.Matrix3() },
     /** Moves the stars about in that frame: a turn round its pole, and which sides are swapped. */
     starShuffle: { value: new THREE.Vector3(0, 1, 1) },
-    ...meteors.uniforms,
     ...lights.uniforms,
   };
   /** The frame of the Milky Way: x at its heart, y along the band, z at its pole. */
@@ -86,6 +86,7 @@ export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
   let last = 0,
     dark = false,
     clear = false,
+    starry = false,
     waited = 0,
     start = 0,
     turn = TURN;
@@ -107,7 +108,8 @@ export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
     const { galaxy, varied } = plan;
     clear = galaxy === 'always' || (galaxy === 'sometimes' && (waited >= LONGEST_WAIT || chance() < GALAXY_ODDS));
     waited = clear ? 0 : waited + 1;
-    if (clear) milkyWay.finish();
+    starry = clear || !!plan.shower?.();
+    if (starry) milkyWay.finish();
     const column = { ...COLUMN },
       side = () => (varied && chance() < 0.5 ? -1 : 1);
     if (varied) {
@@ -117,9 +119,9 @@ export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
     }
     raise(bearing, column, column.aside * half * side());
     uniforms.nightLens.value.x = bearing;
-    turn = clear ? COLUMN_TURN : TURN;
+    turn = starry ? COLUMN_TURN : TURN;
     // Other nights show another part of the sky.
-    start = seconds - (clear || !varied ? 0 : (chance() * 2 * Math.PI) / TURN);
+    start = seconds - (starry || !varied ? 0 : (chance() * 2 * Math.PI) / TURN);
   }
   return {
     uniforms,
@@ -133,12 +135,7 @@ export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
       dark = false;
     },
     /** `events` are the rare things a night may bring, each from 0 to 1. */
-    update(
-      seconds: number,
-      night: number,
-      camera: THREE.PerspectiveCamera,
-      events: { aurora: number; meteors: number },
-    ) {
+    update(seconds: number, night: number, camera: THREE.PerspectiveCamera, events: { aurora: number }) {
       const dt = Math.min(0.1, Math.max(0, seconds - last));
       last = seconds;
       aimLens(uniforms.nightLens.value, camera);
@@ -147,23 +144,25 @@ export function createNightSky(milkyWay: MilkyWay, plan: NightPlan) {
         dark = true;
         nightfall(seconds, facing(camera), halfAcross(uniforms.nightLens.value, camera));
         // Opened in the middle of the night: show it at once.
-        if (night > 0.9) uniforms.galaxy.value = Number(clear);
+        if (night > 0.9) uniforms.galaxy.value = clear ? 1 : starry ? BEHIND : 0;
       } else if (dark && night <= 0) {
         dark = false;
         // By day nobody sees it, so there is time to paint the next one.
-        if (clear) milkyWay.renew();
+        if (starry) milkyWay.renew();
       } else if (!dark) milkyWay.work();
       // Northern lights have the sky to themselves.
       const wanted = clear && dark ? night : 0,
+        behind = starry && dark ? night * BEHIND : 0,
         { galaxy } = uniforms;
-      galaxy.value += THREE.MathUtils.clamp(wanted * (1 - events.aurora) - galaxy.value, -dt * 0.12, dt * 0.12);
+      galaxy.value += THREE.MathUtils.clamp(
+        Math.max(wanted, behind) * (1 - events.aurora) - galaxy.value,
+        -dt * 0.12,
+        dt * 0.12,
+      );
       turned.makeRotationAxis(POLE, (seconds - start) * turn).multiply(home);
       uniforms.starFrame.value.setFromMatrix4(turned);
 
-      const bearing = facing(camera);
-      lights.update(events.aurora * night, bearing);
-      const inView = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
-      meteors.update(dt, night, events.meteors, bearing, inView);
+      lights.update(events.aurora * night, facing(camera));
     },
   };
 }

@@ -3,6 +3,10 @@ import type { Kit, Vec3 } from '../render/kit';
 import { Surface } from '../render/surfaces';
 
 export const CAR = { length: 9.6, width: 2.4, bogies: 6 };
+/** Doors: how far from the middle of the carriage, half their width, and how far one slides into the wall. */
+export const DOOR = { x: CAR.length / 2 - 1.5, half: 0.43, slides: 0.8 };
+/** How deep the inner lining of the walls lies. */
+export const LINING = -0.1;
 /** Heights above the rail. */
 export const Y = { skirt: 0.7, floor: 0.84, belt: 1.56, sill: 1.64, lintel: 2.56, eaves: 2.86 };
 export const color = {

@@ -1,8 +1,12 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-process.env.BENCH_URL ||= 'http://127.0.0.1:3002/';
+process.env.BENCH_URL ||= 'http://localhost:3002/';
 const { patch, open, front, view, settle } = require('../scenes.cjs');
 const out = process.env.ARTIFACTS || 'artifacts/facades';
+/** Distance at which fine parts stay when they are shown already, but are not yet fetched. */
+const BETWEEN = 20;
+/** Milliseconds until the light that walls pass on to each other has come in. It is worked out by a worker. */
+const LIGHT = 2500;
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
   try {
@@ -36,21 +40,23 @@ const out = process.env.ARTIFACTS || 'artifacts/facades';
         assert.equal(before.cached, 1);
         for (let i = 0; i < 10; i++) {
           assert.deepEqual((await at(8)).active, [patch(117)]);
-          assert.deepEqual((await at(16)).active, [patch(117)]);
+          assert.deepEqual((await at(BETWEEN)).active, [patch(117)]);
           assert.deepEqual((await at(35)).active, []);
-          assert.deepEqual((await at(16)).active, []);
+          assert.deepEqual((await at(BETWEEN)).active, []);
         }
         const after = await detail();
         assert.equal(after.transitions - before.transitions, 20);
         assert.equal(after.built, before.built);
         assert.equal(await p.evaluate(() => pho.bench.state().code), key);
         await view(p, front(t, patch(117), 0));
+        await p.waitForTimeout(LIGHT);
         const original = await p.screenshot({ path: out + '/before-undo-' + suffix + '.png' });
         await p.evaluate((i) => pho.bench.edit('add', i), patch(117));
         await settle(p);
         await p.evaluate((i) => pho.bench.edit('undo', i), patch(117));
         await settle(p);
         assert.equal(await p.evaluate(() => pho.bench.state().code), key);
+        await p.waitForTimeout(LIGHT);
         const restored = await p.screenshot({ path: out + '/after-undo-' + suffix + '.png' });
         assert(original.equals(restored), 'Undo changed the paused view');
         await open(p, 'A', grid, '&night');

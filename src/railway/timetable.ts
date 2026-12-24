@@ -36,6 +36,18 @@ export function speedAt(t: number) {
   return SPEED * u * u * (3 - 2 * u);
 }
 
+/**
+ * The doors at the platform, in seconds around the middle of the stop: when they start to open and to close, and how
+ * long either takes. They only move while the train stands still.
+ */
+export const DOORS = { opens: -4.1, closes: 2.2, takes: 1.2 };
+/** How far these doors are open, from 0 to 1. */
+export function doorsAt(t: number) {
+  const { opens, closes, takes } = DOORS,
+    u = Math.min(1, Math.max(0, Math.min(t - opens, closes + takes - t) / takes));
+  return u * u * (3 - 2 * u);
+}
+
 /** How stirred up the water is, from 0 to 1. It takes a few seconds to calm down after the train stops. */
 export function stirAt(t: number) {
   let sum = 0;

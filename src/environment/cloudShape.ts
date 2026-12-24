@@ -1,6 +1,9 @@
 // Shader code for the shape of the clouds, and for drawing them into a picture of the sky.
 import { MAP } from './cloudMap';
 
+/** How solid a cloud in the picture has to be before it shows, and to be shown as wholly solid. */
+export const FIRM = [0.1, 0.8];
+
 /** Turns a place in the picture into a direction. The way back is `cloudSpot` in skyColour.ts. */
 export const pictureGLSL = `
   varying vec2 at;
@@ -24,17 +27,22 @@ export const cloudShapeGLSL = `
   precision highp sampler3D;
   uniform sampler3D noise, domes;
   uniform sampler2D cloudMap;
-  uniform vec3 lightDir;
+  vec3 lightDir;
   uniform vec2 origin, windward;
-  uniform vec4 cover;
+  // Set by whoever draws: how grey it is, see cover in clouds.ts.
+  vec4 cover;
   uniform float seconds;
   // How much there is of the clouds on the map. They thin out as a whole, and never lose their outline.
-  uniform float presence;
+  float presence;
   ${bendGLSL}
   // Kilometres. No cloud hangs lower than LOWEST or towers above CEILING.
   const float LOWEST=.7, CEILING=8.4, REACH=72.;
   vec3 along(vec3 d, float t){ return vec3(d.x*t,d.y*t+BEND*t*t,d.z*t); }
 
+  // The state of the sky that is drawn, and a second one it is on the way to. The value of towards is how far it has come.
+  uniform vec3 lightThen[2];
+  uniform vec4 coverThen[2];
+  uniform float presenceThen[2], towards;
   const mat3 SLANT=mat3(.74,-.33,.58,.54,.80,-.25,-.38,.50,.78);
   // Filled in by shapeAt: how far up in its cloud a place is, and how far it stands out from the folds.
   float rising, ridge;
@@ -78,8 +86,13 @@ export const cloudShapeGLSL = `
     if(cover.z>.01){
       float mine=firm;
       vec2 deck=deckAt(bent,p.xz);
-      if(deck.x>side){ side=deck.x; full=deck.y*(1.-exp(-1.8*max(deck.x,0.))); scale=1.; torn=.35; }
-      else firm=mine;
+      // One turns into the other little by little. A sudden change of height or size would tear the cloud apart.
+      float layer=max(smoothstep(-.7,.7,deck.x-side),smoothstep(0.,.7,deck.x)*smoothstep(0.,.3,firm-mine));
+      side=mix(side,deck.x,layer);
+      full=mix(full,deck.y*(1.-exp(-1.8*max(deck.x,0.))),layer);
+      scale=mix(scale,1.,layer);
+      torn=mix(torn,.35,layer);
+      firm=mix(mine,firm,layer);
     }
     vacant=max(0.,-side-1.05);
     grain=mix(.2,.9,scale);
@@ -114,9 +127,12 @@ export const cloudShapeGLSL = `
     float small_=0.;
     if(wide<1.) small_+=(1.-wide)*texture(domes,SLANT*lift/2.3).b;
     if(wide>0.) small_+=wide*texture(domes,SLANT*lift/4.3).b;
-    ridge=.25*big+.50*medium+.25*small_;
-    float cut=mix(1.25*(1.-small_),.35*(1.-small_),soft);
-    if(soft>.02) cut+=soft*1.35*(1.-texture(domes,lift*SLANT/3.1).a);
+    // The smallest heads, a hundred metres across. Without them a large cloud close by is a ball of cotton wool.
+    float tiny=texture(domes,lift.zxy*SLANT/1.45).b;
+    ridge=.18*big+.36*medium+.26*small_+.20*tiny;
+    float cut=mix(1.25*(1.-small_)+.36*(1.-tiny),.35*(1.-small_)+.25*(1.-tiny),soft);
+    // Threads of steam. Firm clouds have some at the rim as well, most of all low down on the sides.
+    cut+=mix(.22*(1.-.85*rising),1.35,soft)*(1.-texture(domes,lift*SLANT/3.1).a);
     return (d-cut*mix(.5,1.,up)*mix(.8,1.,wide))*fit*.6;
   }
 `;
@@ -128,8 +144,11 @@ export const cloudDrawing = `
   const int STEPS=560;
   const float STRIDE=76., CLOSER=.15;
   // How much cloud lies between here and the light, looking further with every step.
-  float throughTo(vec3 p){
+  // Also finds which way the face of the cloud leans here: \`lit\` is 1 towards the light and 0 away from it.
+  float throughTo(vec3 p, float here, out float lit){
     float sum=0., size=.07;
+    // Nearer than two cells of the noise, the cells themselves would show as fine lines.
+    lit=smoothstep(-.62,.70,(here-shapeAt(p+lightDir*.13,true))/.13);
     for(int i=0;i<7;i++){
       p+=lightDir*size;
       // Far from the start the rough shape will do, less what the fine lumps would take away.
@@ -138,7 +157,7 @@ export const cloudDrawing = `
     }
     return sum;
   }
-  void main(){
+  vec4 drawn(){
     vec3 d=wayOf(at);
     float rise=max(0.,d.y);
     float from=distanceTo(LOWEST,rise), to=min(distanceTo(CEILING,rise),REACH);
@@ -149,7 +168,8 @@ export const cloudDrawing = `
     // Never longer than a thin cloud, or some rows of the picture would step right over it.
     float stride=clamp((to-from)/STRIDE,.16,.40), near=stride*CLOSER, t=from+near*jitter, looked=from;
     int inside=0, ago=0;
-    float shade=0., last=stride, pace=near;
+    bool outside=true;
+    float shade=0., lit=1., last=stride, pace=near;
     for(int i=0;i<STEPS&&t<to;i++){
       vec3 p=along(d,t);
       if(inside==0){
@@ -164,21 +184,34 @@ export const cloudDrawing = `
         continue;
       }
       float solid=shapeAt(p,true);
+      if(solid>0.&&outside){
+        // Find where the ray really went in. Starting at any step along it would cut the cloud into terraces.
+        float open_=looked, shut=t;
+        for(int k=0;k<4;k++){ float half_=.5*(open_+shut); if(shapeAt(along(d,half_),true)>0.) shut=half_; else open_=half_; }
+        t=shut;
+        p=along(d,t);
+        solid=max(shapeAt(p,true),1e-4);
+        ago=0;
+      }
+      outside=solid<=0.;
       inside=solid>0.?7:inside-1;
       if(solid>0.){
-        float fold=smoothstep(.48,.86,ridge), up=rising;
+        float fold=smoothstep(.62,.93,ridge), up=rising;
+        // Firm heads, soft and misty feet.
+        float thick=min(solid,.35)*mix(26.,72.,smoothstep(.05,.4,up))*body*dense*max(0.,firm-.004);
+        // Short steps where they count: at the face of the cloud, and none that hides much at once.
         // Soft clouds have no fine edges that a longer step could miss.
         pace=near*mix(.5,1.,grain)*mix(2.,1.,smoothstep(.2,.8,body));
-        // Firm heads, soft and misty feet.
-        float stop=exp(-min(solid,.35)*min(pace,.4)*mix(26.,72.,smoothstep(.05,.4,up))*body*dense*(.01+.99*firm));
+        pace*=clamp(.5/(thick*pace+1e-3),.28,1.)*mix(1.6,mix(.45,1.,smoothstep(0.,.05,solid)),clear);
+        float stop=exp(-thick*min(pace,.4));
         // The shade changes far more slowly than the shape: one look serves a few steps.
         float weight=pow(body,.45), here=dense;
-        if(ago--<=0){ shade=throughTo(p)*here; ago=2; }
+        if(ago--<=0){ shade=throughTo(p,solid,lit)*here; ago=clear>.6?1:3; }
         float shadow=weight*shade;
         // Light bounces about inside, so deep parts dim slowly instead of going black.
-        float direct=(.62*exp(-shadow*44.)+.26*exp(-shadow*10.)+.12*exp(-shadow*1.8))*(.35+.65*fold);
+        float direct=(.62*exp(-shadow*44.)+.26*exp(-shadow*10.)+.12*exp(-shadow*1.8))*(.40+.60*fold)*mix(.42,1.12,lit);
         // The sky lights the heads, the feet stand in the shade of all that is above them.
-        float open=(.10+.90*smoothstep(0.,.75,up))*(.15+.85*fold);
+        float open=(.10+.90*smoothstep(0.,.75,up))*(.22+.78*fold);
         // The farthest melt into the mist before they reach the horizon.
         float part=clear*(1.-stop)*(1.-smoothstep(26.,64.,t));
         sum+=vec4(direct,open,t/REACH,1.)*part;
@@ -190,6 +223,23 @@ export const cloudDrawing = `
       looked=t;
     }
     float solid=sum.a;
-    gl_FragColor=vec4(sum.rg,mix(beside/REACH,sum.b/max(solid,1e-4),smoothstep(0.,.1,solid)),solid);
+    return vec4(sum.rg,mix(beside/REACH,sum.b/max(solid,1e-4),smoothstep(0.,.1,solid)),solid);
+  }
+  float firmed(float a){ return smoothstep(${FIRM[0].toFixed(2)},${FIRM[1].toFixed(2)},a); }
+  void main(){
+    lightDir=lightThen[0]; cover=coverThen[0]; presence=presenceThen[0];
+    vec4 c=drawn();
+    if(towards>0.){
+      lightDir=lightThen[1]; cover=coverThen[1]; presence=presenceThen[1];
+      vec4 e=drawn();
+      // The sky firms up every picture for itself before it mixes them, see \`carved\` in sky.ts. So mix what will
+      // come of that, and keep whatever leads there.
+      float a=firmed(c.a)*(1.-towards), b=firmed(e.a)*towards, sum=a+b;
+      float kept=${(FIRM[1] - FIRM[0]).toFixed(2)}*(.5-sin(asin(1.-2.*min(1.,sum))/3.))+${FIRM[0].toFixed(2)}*min(1.,sum*20.);
+      // Light and distance belong to whichever cloud is more solid here.
+      float more=(b+1e-4*towards)/(sum+1e-4);
+      c=vec4(mix(c.rg/max(c.a,1e-3),e.rg/max(e.a,1e-3),more)*kept,mix(c.b,e.b,more),kept);
+    }
+    gl_FragColor=c;
   }
 `;

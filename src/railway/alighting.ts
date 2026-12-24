@@ -6,7 +6,8 @@ import { ghostPaint } from './ghost';
 import { presence } from './passing';
 import { HIPS, shadows } from './passengers';
 import { onPlatform, PLATFORM } from './station';
-import { CAR, Y } from './style';
+import { CAR, DOOR, Y } from './style';
+import { DOORS } from './timetable';
 import { buildUmbrella } from './umbrella';
 import type { Materials } from '../render/kit';
 
@@ -21,8 +22,9 @@ interface Walk {
   /** Which way they look at the end, in radians. 0 is away from the train. */
   looks: number;
 }
-const DOOR = CAR.length / 2 - 1.5,
-  INSIDE = CAR.width / 2 - 0.5;
+const INSIDE = CAR.width / 2 - 0.5,
+  /** When the doors stand wide open. Nobody sets off before. */
+  OPEN = DOORS.opens + DOORS.takes;
 /** Units a second, how far one full stride carries, and how long starting and stopping take. */
 const PACE = 0.82,
   STRIDE = 1.05,
@@ -33,10 +35,10 @@ const WALKS: Walk[] = [
     who: 'leaver',
     size: 1,
     tone: 0,
-    leaves: -3.4,
+    leaves: OPEN,
     way: [
-      [-DOOR, INSIDE],
-      [-DOOR, 2.05],
+      [-DOOR.x, INSIDE],
+      [-DOOR.x, 2.05],
       [-1.3, 2.35],
     ],
     looks: 2.7,
@@ -45,10 +47,10 @@ const WALKS: Walk[] = [
     who: 'visitor',
     size: 0.94,
     tone: 1,
-    leaves: -2.5,
+    leaves: OPEN + 0.9,
     way: [
-      [DOOR, INSIDE],
-      [DOOR, 2.0],
+      [DOOR.x, INSIDE],
+      [DOOR.x, 2.0],
       [0.9, 2.5],
     ],
     looks: -2.85,

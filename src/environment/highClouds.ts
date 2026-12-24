@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass, whenReady } from '../render/prepare';
 import { sheetNoiseGLSL } from './sheetNoise';
 
 const SIZE = 2048;
@@ -21,20 +21,21 @@ export function createHighClouds(renderer: THREE.WebGLRenderer, seed: number) {
     wrapT: THREE.RepeatWrapping,
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
   });
-  const quad = new FullScreenQuad(
-    new THREE.ShaderMaterial({
+  const material = new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,
       uniforms: { seed: { value: seed } },
       vertexShader: 'varying vec2 at; void main(){ at=uv; gl_Position=vec4(position.xy,0.,1.); }',
       fragmentShader: painting,
     }),
-  );
-  renderer.setRenderTarget(target);
-  quad.render(renderer);
-  renderer.setRenderTarget(null);
-  quad.material.dispose();
-  quad.dispose();
+    quad = screenPass(renderer, material);
+  whenReady(() => {
+    renderer.setRenderTarget(target);
+    quad.render(renderer);
+    renderer.setRenderTarget(null);
+    material.dispose();
+    quad.dispose();
+  });
   return target.texture;
 }
 

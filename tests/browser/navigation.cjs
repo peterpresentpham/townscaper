@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto('http://127.0.0.1:3002/?sample');
+    await page.goto('http://localhost:3002/?sample');
     await page.waitForFunction(() => window.pho);
     const get = () => page.evaluate(() => ({ pos: pho.camera(), dir: pho.direction(), focus: pho.focus() }));
     const snap = (name) => page.screenshot({ path: output + 'navigation-' + name + '.png' });
@@ -119,7 +119,7 @@ const assert = require('node:assert/strict');
     assert.deepEqual((await get()).pos, original.pos);
     const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     mobile.on('pageerror', (e) => errors.push(e.message));
-    await mobile.goto('http://127.0.0.1:3002/?sample');
+    await mobile.goto('http://localhost:3002/?sample');
     await mobile.waitForFunction(() => window.pho);
     const savedTouch = mobile.url();
     await mobile.tap('#explore');

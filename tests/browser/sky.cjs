@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
     p.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await p.goto('http://127.0.0.1:3002/?sample');
+    await p.goto('http://localhost:3002/?sample');
     await p.waitForFunction(() => window.pho);
     const url = p.url();
     await p.keyboard.press('h');
@@ -52,7 +52,7 @@ const assert = require('node:assert/strict');
     assert.equal(p.url(), url);
     if (process.argv[2]) {
       const code = process.argv[2];
-      await p.goto('http://127.0.0.1:3002/?sample=sky#' + code);
+      await p.goto('http://localhost:3002/?sample=sky#' + code);
       await p.waitForFunction(() => window.pho);
       await p.keyboard.press('b');
       await p.keyboard.press('h');

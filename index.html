@@ -75,8 +75,84 @@
       }
     </script>
     <link rel="stylesheet" href="/src/ui/ui.css" />
+    <link rel="stylesheet" href="/src/ui/loading.css" />
+    <noscript>
+      <style>
+        #loading {
+          display: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
+    <div id="loading">
+      <svg class="cloud" viewBox="0 -12 220 92">
+        <path d="M34 76a28 28 0 0 1 2-56 40 40 0 0 1 72-6 34 34 0 0 1 56 14 25 25 0 0 1 26 48z" />
+      </svg>
+      <svg class="cloud" viewBox="0 -12 220 92">
+        <path d="M34 76a28 28 0 0 1 2-56 40 40 0 0 1 72-6 34 34 0 0 1 56 14 25 25 0 0 1 26 48z" />
+      </svg>
+      <svg class="cloud" viewBox="0 -12 220 92">
+        <path d="M34 76a28 28 0 0 1 2-56 40 40 0 0 1 72-6 34 34 0 0 1 56 14 25 25 0 0 1 26 48z" />
+      </svg>
+      <div class="town">
+        <svg viewBox="0 0 60 92">
+          <path fill="#f0b429" d="M6 92V30h48v62z" />
+          <path fill="#d99a1c" d="M38 92V30h16v62z" />
+          <path fill="#c9563a" d="M0 32 30 4l30 28z" />
+          <path class="pane" d="M14 64V53a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M40 64V53a5 5 0 0 1 10 0v11z" />
+        </svg>
+        <svg viewBox="0 0 60 138">
+          <path fill="#d8433b" d="M6 138V30h48v108z" />
+          <path fill="#b9332f" d="M38 138V30h16v108z" />
+          <path fill="#a9442e" d="M0 32 30 4l30 28z" />
+          <path class="pane" d="M14 60V49a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M40 60V49a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M14 98V87a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M40 98V87a5 5 0 0 1 10 0v11z" />
+        </svg>
+        <svg viewBox="0 0 60 176">
+          <path fill="#fff3d9" d="M6 176V30h48v146z" />
+          <path fill="#efd3a8" d="M38 176V30h16v146z" />
+          <path fill="#ee6239" d="M0 32 30 4l30 28z" />
+          <path class="pane" d="M14 60V49a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M40 60V49a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M14 96V85a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M40 96V85a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M25 146V135a5 5 0 0 1 10 0v11z" />
+        </svg>
+        <svg viewBox="0 0 60 122">
+          <path fill="#2f9c86" d="M6 122V30h48v92z" />
+          <path fill="#23806d" d="M38 122V30h16v92z" />
+          <path fill="#c9563a" d="M0 32 30 4l30 28z" />
+          <path class="pane" d="M14 60V49a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M40 60V49a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M27 100V89a5 5 0 0 1 10 0v11z" />
+        </svg>
+        <svg viewBox="0 0 60 84">
+          <path fill="#e58bb0" d="M6 84V30h48v54z" />
+          <path fill="#cc6f97" d="M38 84V30h16v54z" />
+          <path fill="#a9442e" d="M0 32 30 4l30 28z" />
+          <path class="pane" d="M14 62V51a5 5 0 0 1 10 0v11z" />
+          <path class="pane" d="M40 62V51a5 5 0 0 1 10 0v11z" />
+        </svg>
+      </div>
+      <div class="wave"></div>
+      <div class="wave near"></div>
+      <div class="words">
+        <p class="name">Vịnh Mây</p>
+        <p class="state" role="status"></p>
+      </div>
+    </div>
+    <script>
+      // The same time of day as in the game that follows. The key belongs to src/main.ts.
+      try {
+        const hour = parseFloat(localStorage.getItem('bay-hour') ?? '9');
+        document.getElementById('loading').dataset.sky =
+          hour < 5 || hour >= 19.5 ? 'night' : hour < 7 || hour >= 17 ? 'dusk' : 'day';
+      } catch {}
+    </script>
     <h1 class="sr-only" data-text="heading">Vịnh Mây: a game about building a seaside town</h1>
     <noscript>
       <main id="about">

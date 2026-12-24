@@ -82,7 +82,9 @@ export function createClowder(scene: THREE.Scene, onReady: () => void) {
 
   function live(cat: Cat, dt: number, inside: boolean) {
     const { nook, pose, own } = cat;
-    pose.shown = THREE.MathUtils.clamp(pose.shown + (inside || !cat.stays ? -dt : dt) / FADE, 0, 1);
+    const out = !inside && cat.stays;
+    // With motion off no time goes by, so it is simply there or not.
+    pose.shown = dt ? THREE.MathUtils.clamp(pose.shown + (out ? dt : -dt) / FADE, 0, 1) : Number(out);
     pose.clock = time * (0.9 + 0.2 * own) + 40 * own;
     // Now and then it looks at something else.
     const beat = pose.clock / (3.5 + 3 * own),

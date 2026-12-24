@@ -19,6 +19,8 @@ export function createKeepsake() {
     address = '';
 
   function close() {
+    // A button that is gone would hold on to the keys until the next picture is drawn.
+    if (card.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
     card.hidden = true;
     picture.removeAttribute('src');
     film.removeAttribute('src');

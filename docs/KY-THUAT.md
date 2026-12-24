@@ -86,6 +86,8 @@ Chép `.env-example` thành `.env` rồi sửa. Đổi xong phải khởi độn
 
 ## Bản lưu và mã phố
 
+Phố lưu trong máy, thanh địa chỉ không mang mã. Nút **Chép link** mới tạo link có mã sau dấu `#`; mở link đó xong game bỏ mã khỏi địa chỉ. Trang thử `?sample`, hay trình duyệt chặn lưu trữ, thì mã vẫn nằm trên địa chỉ.
+
 Khi mở, game thử lần lượt: mã trong URL, phố lưu trong máy, phố khởi đầu (`STARTER` trong [town.ts](../src/core/town.ts)).
 
 | Khoá trong `localStorage` | Lưu gì |
@@ -208,7 +210,7 @@ Thay cho lớp sáng trời đều của Three.js trên nhà, cây và thuyền.
 - **Nhà không mang hướng mặt (`normal`).** Nhờ vậy các mặt của một cái hộp dùng chung đỉnh. Shader tự tính hướng mặt, còn [flatShadow.ts](../src/render/flatShadow.ts) lo phần dời bóng đổ. Thêm lại `normal` vào nhà thì số đỉnh tăng gấp ba và bóng bị dời hai lần.
 - **Nhịp:** card đồ hoạ không kịp tần số màn hình thì `pace` vẽ cách một nhịp cho đều, rồi thử lại khi card rảnh. Trang có `profile` không qua `pace`.
 - **Đứng yên:** tắt Chuyển động và không ai chạm vào thì `rest` ngừng vẽ. Thứ gì đổi hình mà không qua chuột, phím hay camera thì phải gọi `rest.wake()`.
-- **Shader:** vật có sẵn trong cảnh được dựng shader lúc mở trang (`draw.warm()`), vật thêm vào sau phải đưa vào `extras`. Đừng bật tắt `visible` của đèn, vì số đèn đổi thì mọi shader phải dựng lại.
+- **Shader:** mọi shader được gửi đi dựng song song lúc mở trang, dựng xong hết mới vẽ khung hình đầu ([prepare.ts](../src/render/prepare.ts)). Dùng tới một shader chưa xong thì cả trang đứng chờ nó. Vật trong cảnh do `draw.warm()` lo, vật thêm vào sau phải đưa vào `extras`. Lượt vẽ phủ cả ảnh thì tạo bằng `screenPass()`, thứ chỉ vẽ một lần lúc mở trang thì bọc trong `whenReady()`. Đừng bật tắt `visible` của đèn, vì số đèn đổi thì mọi shader phải dựng lại.
 - **Bóng ở khe:** `creases` chỉ tính cho một phần tư số điểm, `finish` trải ra theo từng mặt, ở mép thì tính đủ.
 - **Nâng cấp Three.js:** `thriftyLight` sửa một đoạn shader của thư viện. Đoạn đó đổi thì nó báo lỗi ngay.
 
@@ -244,6 +246,11 @@ Thay cho lớp sáng trời đều của Three.js trên nhà, cây và thuyền.
 **Mây**
 
 - Mây khối được dò theo tia vào hai loại ảnh. Ảnh cả bầu trời vẽ lại mỗi `SPAN` giây, dùng cho bóng nước, tia nắng và lúc xoay nhanh. Ảnh của riêng vùng đang nhìn (`cloudWindow`) nét hơn và vẽ lại mỗi 1,4 giây. Giữa hai lần vẽ, `cloudsAt()` dời từng cụm theo gió (`WIND`) dựa vào khoảng cách đã nhớ, nên vẽ càng thưa thì thân mây càng bị kéo vệt.
+- **Hai loại ảnh mây phải luôn cho thấy cùng một bầu trời, chỉ khác độ nét.** Mỗi ảnh cả vòm trời giữ một trạng thái (`CloudState`: hướng sáng, độ xám, lượng mây), và trên trời luôn là hỗn hợp của hai trạng thái. Ảnh nét vẽ đúng hỗn hợp đó (`mixAt()`, `towards`), không được lấy thời tiết mới nhất. Trước đây nó lấy thời tiết mới hơn, nên khi trời đang chuyển, xoay camera là thấy một đường cắt đứng giữa hai bầu trời rồi mây biến mất.
+- Tia dò phải tìm đúng chỗ nó chạm mặt mây (chia đôi khoảng) rồi mới bước ngắn vào trong. Bước dài ở mặt mây thì mây bị cắt lớp, có sọc ngang và sạn, mất hết múi nhỏ.
+- Ảnh cả vòm trời được gió dời đi theo khoảng cách ghi trong ảnh. Phải đọc khoảng cách ở bản thu nhỏ (mipmap, `blur` trong `blown`), dời càng xa thì đọc càng mềm. Đọc khoảng cách chính xác thì mép mây gần bị rách răng cưa.
+- Khối múi nổi lên nhờ `lit` (mặt nào hướng nắng) và khe tối (`ridge`). Khoảng so độ dốc của `lit` phải dài hơn hai ô lưới của khối vân, nếu không sẽ hiện vân sọc.
+- Ảnh cả vòm trời mất hai lượt vẽ mới hiện hết, nên `foresee()` tính trước thời tiết lúc đó. Bản đồ mây chỉ được vẽ lại khi không ảnh nào còn mây của bản đồ cũ (`bare()`).
 - **Dáng mây chỉ được phụ thuộc vào chỗ của nó trong gió, không phụ thuộc vào khoảng cách tới người nhìn.** Trước đây trời tự quang ở trên đầu, nên cụm nào trôi lại gần cũng bị gặm thành mẩu vụn.
 - `cloudMap` vẽ bản đồ mây nhìn từ trên xuống: mỗi đám là một chùm vòm có cỡ, độ cao và đường viền riêng. Mỗi lần vào game và mỗi đêm là một bản đồ mới. Mây cũ tan và mây mới tụ trong lúc trời tối.
 - Đừng đổi cỡ vân nhiễu (`lift/...`) theo vị trí. Toạ độ rất lớn, nên lệch nhẹ là vân vỡ thành bụi. Hãy trộn hai cỡ cố định.
@@ -270,7 +277,9 @@ Thay cho lớp sáng trời đều của Three.js trên nhà, cây và thuyền.
 
 - `tonight()` trong `forecast` bốc thăm mỗi đêm quang: mưa sao băng 5%, cực quang 2% (đêm của ngày lạnh là 10%). Đây là số tự đặt.
 - Cực quang chọn hướng một lần lúc bắt đầu rồi đứng yên trên trời, soi xuống biển và nhuộm xanh nhẹ lên phố. Đêm đó Ngân Hà nhường chỗ.
-- Mưa sao băng toả ra từ một điểm trên trời. Vệt được tính theo cung tròn trên mặt cầu, tính theo đường thẳng thì vệt gần như biến mất.
+- **Sao băng** theo ảnh chụp cả trận mưa: mỗi vệt là một **cây kim** nhọn hai đầu, rộng nhất quá giữa một chút, cả vệt cùng sáng rồi cùng tắt. Đầu sáng đuôi mờ thì trông như hạt mưa. Phần lớn nhỏ và mờ ngang sao, vài vệt nổi bật, lâu lâu một vệt rất sáng (`BRILLIANT`).
+- Mưa sao băng toả ra từ một điểm **trong khung hình** (`RADIANT`): gần điểm đó vệt ngắn, xa thì dài. Rơi song song thì lại giống mưa. Đêm đó mây dạt đi, trời nhiều sao và có Ngân Hà mờ phía sau (`BEHIND`).
+- Mỗi trận mưa có **một tông màu riêng** (`THEMES`), không trùng trận trước. Đừng trộn nhiều màu trong một trận: rối mắt và không giống thật. Vòng tròn đồng tâm trong nhiều ảnh trên mạng là vệt sao do phơi sáng lâu, không phải sao băng.
 - Mưa bóng mây có nắng nên hạt mưa lấp lánh và có cầu vồng.
 
 **Mưa và tuyết**
@@ -377,7 +386,8 @@ Thử nhanh: `?sample&hour=19.7`, hoặc gọi `pho.train(-15)` trong bảng đi
 - **Tàu tan vào sương:** toa ở xa hơn `HAZE.from` được vẽ bằng vật liệu trong suốt (`createMelting`), nét viền mờ theo `hazeAt()` trong `finish`, vệt sóng tắt dần theo `calmAt()`. Khi hết chuyến không được còn gì trên màn hình, nếu không nó sẽ biến mất đột ngột.
 - **Vỏ toa** là các dải chạy theo một đường viền nhìn từ trên (`Shell`), nên cửa, kính và gờ đều uốn theo mũi tàu.
 - **Hành khách** là bóng đêm nhìn xuyên được, càng lại gần càng rõ (`INDOORS`, `OUTDOORS`). Mỗi người được nặn thành một khối liền (`Clay`), vật mỏng như vành mũ, gậy, quai túi thì dùng `sheet` và `cord`. Việc nặn chạy ở luồng riêng. Mỗi nhóm có bản mịn và bản thô, đổi nhau ở khoảng cách `CLOSE`.
-- **Người xuống tàu** đi theo các đường trong `WALKS`, trời mưa thì mở ô.
+- **Người xuống tàu** đi theo các đường trong `WALKS`, trời mưa thì mở ô. Họ chỉ bước đi khi cửa đã mở hẳn (`OPEN`).
+- **Cửa toa:** hai cửa phía sân ga của toa giữa trượt vào trong vách theo `doorsAt()`, giờ mở và đóng ở `DOORS` trong `timetable`. Các cửa khác đúc liền với vỏ toa.
 - **Đèn trên nước:** `trainLightAt()` trong `passing` tính ánh cửa toa, đèn pha và đèn ga. `lullSlope()` là vòng sóng lặng dần quanh ga.
 - **Đi tàu** chỉ mở trong khoảng `RIDE` của `timetable`, và tự kết thúc trước khi tàu vào sương.
 - **Nước bắn:** mỗi nhịp nước giữ lực lúc rời mũi (`gushAt`). Tấm nước, giọt và bụi dùng chung đường bay trong `flightGLSL`.
@@ -414,6 +424,7 @@ Tất cả tạo bằng Web Audio, không có file âm thanh.
 | Phần | File |
 | --- | --- |
 | Khung trang, CSS | [index.html](../index.html), [ui.css](../src/ui/ui.css) |
+| Màn loading | [loading.ts](../src/ui/loading.ts), [loading.css](../src/ui/loading.css) |
 | Đang xây, đi dạo hay đi tàu | [modes.ts](../src/ui/modes.ts) |
 | Thứ tự các lớp mà Esc đóng | [layers.ts](../src/ui/layers.ts) |
 | Bảng màu, gợi ý theo công cụ, chơi bằng bàn phím | [palette.ts](../src/ui/palette.ts), [hints.ts](../src/ui/hints.ts), [keyboard.ts](../src/ui/keyboard.ts) |
@@ -427,6 +438,8 @@ Tất cả tạo bằng Web Audio, không có file âm thanh.
 | Quay video | [recorder.ts](../src/ui/recorder.ts), [reel.ts](../src/ui/reel.ts) |
 | Thẻ hiện ảnh hoặc video vừa xong | [keepsake.ts](../src/ui/keepsake.ts) |
 | Phím tắt, con trỏ, công cụ | [main.ts](../src/main.ts) |
+
+**Màn loading** nằm sẵn trong `index.html` nên hiện trước khi có script. Lúc game khởi động, trang bận tới mức không chạy nổi hiệu ứng thường, nên mọi chuyển động ở đó chỉ dùng `transform` và `opacity`, đặt trên cả khối chứ không ở bên trong SVG. `main.ts` có hai chỗ `await`: trong lúc chờ, các hàm gọi lại (chim, mèo tải xong) vẫn chạy, nên thứ chúng cần phải khai báo phía trên.
 
 - **Chữ:** mỗi ngôn ngữ một bảng trong `words.ts`, thiếu bản dịch thì TypeScript báo lỗi. Thẻ HTML lấy chữ qua `data-text`, `data-title`, `data-label`. Chữ phụ thuộc trạng thái thì bọc trong `translated()`.
 - **Esc:** thứ gì mở ra che lên phố thì đăng ký bằng `addLayer()`, không tự nghe phím Esc.
@@ -475,6 +488,7 @@ TypeScript được cài hai bản có chủ đích: `tsc` là bản 7, còn gó
 ## Phát hành
 
 - Bản web chạy tại [cloudbay.peter-present.xyz](https://cloudbay.peter-present.xyz/). Vercel tự dựng từ nhánh `main`.
+- [vercel.json](../vercel.json) cho trình duyệt giữ mọi file trong `assets/` một năm. Tên file đổi theo nội dung nên không bao giờ bị cũ.
 - `dist/` là trang tĩnh, đặt được ở gốc của bất kỳ tên miền nào. Muốn đặt trong thư mục con thì thêm `base` vào [vite.config.ts](../vite.config.ts).
 - **Đổi tên miền:** sửa `SITE_URL` trong vite.config.ts rồi build lại. Thẻ canonical, ảnh chia sẻ, `robots.txt`, `sitemap.xml` và `llms.txt` đều lấy địa chỉ từ đó.
 - Icon và ảnh chia sẻ nằm trong [public](../public/), nội dung cho máy tìm kiếm nằm trong [seo](../seo/).

@@ -1,0 +1,192 @@
+/*
+ * The screen shown until the first picture of the game. It stands in index.html, so it shows before any script has
+ * run. While the game starts, the page is too busy to animate, so everything here moves by `transform` and
+ * `opacity` alone, on boxes and never inside an svg: the browser can go on with those by itself.
+ */
+#loading {
+  --sky: #5aa9dc;
+  --low: #cfeaf0;
+  --sea: #3f9db3;
+  --deep: #2b7f97;
+  --cloud: #fff;
+  --ink: #1f3f5b;
+  --lamp: #1f3f5b;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  color: var(--ink);
+  background: linear-gradient(var(--sky), var(--low) 62%);
+  transition: opacity 0.7s;
+}
+#loading[data-sky='dusk'] {
+  --sky: #7d5b9c;
+  --low: #ffc58a;
+  --sea: #a8788f;
+  --deep: #7b5a7f;
+  --cloud: #ffe0cf;
+  --ink: #3d2547;
+  --lamp: #ffd98a;
+}
+#loading[data-sky='night'] {
+  --sky: #0a1836;
+  --low: #2b4a76;
+  --sea: #1b3a5e;
+  --deep: #122a48;
+  --cloud: #5d79a5;
+  --ink: #e9eefc;
+  --lamp: #ffd98a;
+}
+#loading.done {
+  opacity: 0;
+  pointer-events: none;
+}
+#loading > * {
+  position: absolute;
+}
+/* ui.css draws every svg as a small line icon. */
+#loading svg {
+  display: block;
+  height: auto;
+  fill: initial;
+  stroke: none;
+}
+#loading svg.cloud {
+  fill: var(--cloud);
+  width: 220px;
+  opacity: 0.9;
+  animation: loading-drift 26s ease-in-out infinite alternate;
+}
+#loading .cloud:nth-of-type(1) {
+  left: 12%;
+  top: 16%;
+}
+#loading .cloud:nth-of-type(2) {
+  left: 62%;
+  top: 9%;
+  width: 300px;
+  animation-duration: 34s;
+  animation-direction: alternate-reverse;
+}
+#loading .cloud:nth-of-type(3) {
+  left: 78%;
+  top: 34%;
+  width: 150px;
+  opacity: 0.7;
+  animation-duration: 21s;
+}
+#loading .town {
+  left: 50%;
+  bottom: 38%;
+  display: flex;
+  align-items: flex-end;
+  transform: translateX(-50%);
+}
+/* The houses grow out of the water one after the other, as if somebody were building, and then breathe a little. */
+#loading .town svg {
+  width: clamp(44px, 11vmin, 84px);
+  margin: 0 -1px;
+  transform-origin: 50% 100%;
+  animation:
+    loading-rise 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) backwards,
+    loading-breathe 1.8s ease-in-out 1.2s infinite;
+}
+#loading .town svg:nth-child(2) {
+  animation-delay: 0.12s, 1.35s;
+}
+#loading .town svg:nth-child(3) {
+  animation-delay: 0.24s, 1.5s;
+}
+#loading .town svg:nth-child(4) {
+  animation-delay: 0.36s, 1.65s;
+}
+#loading .town svg:nth-child(5) {
+  animation-delay: 0.48s, 1.8s;
+}
+#loading .pane {
+  fill: var(--lamp);
+}
+/* Rows of waves, wider than the screen by one wave to each side. */
+#loading .wave {
+  left: -120px;
+  right: -120px;
+  top: 61%;
+  bottom: 0;
+  background: var(--sea);
+  -webkit-mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 14'%3E%3Cpath d='M0 7q15-10 30 0t30 0 30 0 30 0v8H0z'/%3E%3C/svg%3E")
+      0 0/120px 14px repeat-x,
+    linear-gradient(#000 0 0) 0 13px/100% 100% no-repeat;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 14'%3E%3Cpath d='M0 7q15-10 30 0t30 0 30 0 30 0v8H0z'/%3E%3C/svg%3E")
+      0 0/120px 14px repeat-x,
+    linear-gradient(#000 0 0) 0 13px/100% 100% no-repeat;
+  animation: loading-swell 5s linear infinite;
+}
+#loading .wave.near {
+  top: 67%;
+  background: var(--deep);
+  animation-duration: 3.4s;
+  animation-direction: reverse;
+}
+#loading .words {
+  left: 0;
+  right: 0;
+  top: 74%;
+  padding: 0 24px;
+  text-align: center;
+  color: #fff;
+}
+#loading .name {
+  margin: 0;
+  font-size: clamp(30px, 6vmin, 46px);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+#loading .state {
+  min-height: 1.4em;
+  margin: 6px auto 0;
+  max-width: 30em;
+  font-size: 16px;
+}
+/* The rest of the page waits underneath. */
+body:has(#loading:not(.done)) > .bar {
+  visibility: hidden;
+}
+/* Its time on screen only starts once somebody can read it. */
+body:has(#loading:not(.done)) > #hint {
+  display: none;
+}
+@keyframes loading-drift {
+  from {
+    transform: translateX(-40px);
+  }
+  to {
+    transform: translateX(60px);
+  }
+}
+@keyframes loading-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes loading-breathe {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  15% {
+    transform: scale(0.97, 1.06);
+  }
+}
+@keyframes loading-swell {
+  to {
+    transform: translateX(60px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading * {
+    animation: none !important;
+  }
+}

@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
     p.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await p.goto('http://127.0.0.1:3002/?sample');
+    await p.goto('http://localhost:3002/?sample');
     await p.waitForFunction(() => window.pho);
     const code = await p.evaluate(async () => {
       const { Town } = await import('/src/core/town.ts');
@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
       t.build(i, 1, 2);
       return t.encode();
     });
-    await p.goto('http://127.0.0.1:3002/?sample=detail#' + code);
+    await p.goto('http://localhost:3002/?sample=detail#' + code);
     await p.waitForFunction(() => window.pho);
     await p.keyboard.press('h');
     await p.mouse.move(480, 360);
@@ -38,7 +38,7 @@ const { chromium } = require('playwright');
       t.setBase(i, 'road');
       return t.encode();
     });
-    await p.goto('http://127.0.0.1:3002/?sample=tree#' + garden);
+    await p.goto('http://localhost:3002/?sample=tree#' + garden);
     await p.waitForFunction(() => window.pho);
     await p.keyboard.press('h');
     await p.mouse.move(480, 360);

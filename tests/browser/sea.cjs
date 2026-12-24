@@ -1,7 +1,7 @@
 // The sea: at rest it is still, the mirror image shows no seam while the train runs, and nothing breaks in a storm.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-process.env.BENCH_URL ||= 'http://127.0.0.1:3002/';
+process.env.BENCH_URL ||= 'http://localhost:3002/';
 const { open, view, settle } = require('../scenes.cjs');
 const out = (process.env.ARTIFACTS || 'artifacts/regression') + '/';
 /** From above and from close to the water, where the mirror image is finer. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass } from './prepare';
 
 // Filter only highlights, keeping the main colour and depth buffers intact.
 export function createBloom(renderer: THREE.WebGLRenderer, type: THREE.TextureDataType) {
@@ -9,7 +9,8 @@ export function createBloom(renderer: THREE.WebGLRenderer, type: THREE.TextureDa
     stepUV: { value: new THREE.Vector2() },
     threshold: { value: 0 },
   };
-  const pass = new FullScreenQuad(
+  const pass = screenPass(
+    renderer,
     new THREE.ShaderMaterial({
       depthWrite: false,
       depthTest: false,

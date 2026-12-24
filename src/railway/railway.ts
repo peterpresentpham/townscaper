@@ -5,7 +5,7 @@ import { Kit, type Materials } from '../render/kit';
 import type { Surroundings } from '../render/surfaces';
 import { ALIGHTING, createAlighting } from './alighting';
 import { buildCarriage } from './carriage';
-import { CAR } from './style';
+import { CAR, DOOR } from './style';
 import { ghostPaint } from './ghost';
 import { createHeadlamp } from './headlamp';
 import { buildPoles, buildWires, markAlong, RAIL_TOP } from './line';
@@ -14,7 +14,7 @@ import { seats, shadows, summon } from './passengers';
 import { passing } from './passing';
 import { createSpray } from './spray';
 import { buildStation } from './station';
-import { calmAt, createTimetable, lullAt, placeAt, speedAt, stirAt, SPEED, WAIT } from './timetable';
+import { calmAt, createTimetable, doorsAt, lullAt, placeAt, speedAt, stirAt, SPEED, WAIT } from './timetable';
 import { placeOn, spotAt, STATION_X, TRACK_Z } from './track';
 
 /** How far a running carriage rolls and pitches, in radians, and how far it bobs. */
@@ -56,11 +56,23 @@ export function createRailway(scene: THREE.Scene, town: Materials, around: Surro
     alighting = createAlighting(scene, around, { ...town, solid: railwayPaint(around, town.solid, 'station') });
   const meltingOf = createMelting(around, town.solid),
     melt: (() => void)[] = [];
+  /** The doors that open at the platform, with the way each one slides. */
+  const doors: { mesh: THREE.Object3D; way: number }[] = [];
   let boarded = 0;
   const cars = Array.from({ length: CARS }, (_, n) => {
     const k = new Kit(330 + n);
-    buildCarriage(k, n === 0 ? 1 : n === CARS - 1 ? -1 : 0);
+    // Only the middle one stands wholly at the platform.
+    const leaves = n === 1 ? { [-1]: new Kit(340), 1: new Kit(341) } : undefined;
+    buildCarriage(k, n === 0 ? 1 : n === CARS - 1 ? -1 : 0, leaves);
     const car = build(k, lasting);
+    if (leaves)
+      for (const way of [-1, 1] as const) {
+        const leaf = build(leaves[way], lasting),
+          parts = [...leaf.children];
+        scene.remove(leaf);
+        car.add(...parts);
+        doors.push(...parts.map((mesh) => ({ mesh, way })));
+      }
     // Only the panes are left to draw after the travellers.
     for (const mesh of car.children as THREE.Mesh[]) if (mesh.material === lasting.water) mesh.renderOrder = 3;
     spray.dress(car, n === 0);
@@ -155,6 +167,8 @@ export function createRailway(scene: THREE.Scene, town: Materials, around: Surro
         car.position.y = SWAY.bob * pace * Math.sin(t * 4.7);
         melt[n]();
       });
+      const open = doorsAt(trip);
+      for (const { mesh, way } of doors) mesh.position.x = way * DOOR.slides * open;
       passing.train.value.set(place + HALF, place - HALF, stirAt(trip) * calmAt(trip), 1);
       passing.trainMood.value.set(lamps, lullAt(trip));
       headlamp.update(seconds, lamps, weather.mist, weather.rain);

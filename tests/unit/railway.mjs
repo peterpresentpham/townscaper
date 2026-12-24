@@ -4,12 +4,14 @@ import { MAP_SIZE } from '../../src/core/config.ts';
 import { S } from '../../src/core/grid.ts';
 import {
   ARRIVALS,
+  DOORS,
   EVERY,
   NOTICE,
   ROUND,
   TRIP,
   calmAt,
   createTimetable,
+  doorsAt,
   placeAt,
   speedAt,
   stirAt,
@@ -24,6 +26,10 @@ for (let t = -TRIP; t < TRIP; t += step) {
   assert(Math.abs(speedAt(t + step) - speedAt(t)) < 0.05, 'jolt at ' + t);
 }
 assert.equal(placeAt(0), 0);
+// The doors are shut whenever the train moves, and wide open in between.
+for (let t = -TRIP; t < TRIP; t += step) if (speedAt(t) > 0) assert.equal(doorsAt(t), 0, 'doors at ' + t);
+assert.equal(doorsAt(DOORS.opens + DOORS.takes), 1);
+assert.equal(doorsAt(DOORS.closes), 1);
 // The water still moves when the train has just stopped, and is calm before it leaves.
 assert(stirAt(-4) > 0.02 && stirAt(4) === 0 && stirAt(TRIP) > 0.99);
 // No wake is left to be cut off when the train is taken away.

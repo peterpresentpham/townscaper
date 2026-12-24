@@ -33,6 +33,7 @@ import { placeAt } from '../railway/timetable';
 import { spotAt } from '../railway/track';
 import { createBounce } from '../render/bounce/bounce';
 import { CANVAS, createFinish } from '../render/finish';
+import { prepared } from '../render/prepare';
 import { Kit, makeMaterials, rng } from '../render/kit';
 import { createFence, createPace } from '../render/pace';
 import { shadowFocus } from '../render/shadowFocus';
@@ -295,7 +296,7 @@ export function createStudio(holder: HTMLElement) {
   const pace = createPace(),
     fence = createFence(renderer.getContext() as WebGL2RenderingContext);
   let last = performance.now();
-  renderer.setAnimationLoop((now) => {
+  const picture = (now: number) => {
     if (!pace.due(now, fence.done)) return;
     // The first picture can carry a time from before the page was ready.
     const dt = THREE.MathUtils.clamp((now - last) / 1000, 0, 0.05);
@@ -349,7 +350,8 @@ export function createStudio(holder: HTMLElement) {
     draw(scene, true, air.day.night, fog, air.weather.mist, sunlight(air));
     fence.set();
     after();
-  });
+  };
+  void prepared().then(() => renderer.setAnimationLoop(picture));
 
   return {
     camera,

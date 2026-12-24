@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass, whenReady } from '../render/prepare';
 
 const SIZE = 128;
 
@@ -91,14 +91,16 @@ function block(renderer: THREE.WebGLRenderer, drawing: string) {
         ${drawing}
       }`,
   });
-  const quad = new FullScreenQuad(material);
-  for (let z = 0; z < SIZE; z++) {
-    material.uniforms.slice.value = (z + 0.5) / SIZE;
-    renderer.setRenderTarget(target, z);
-    quad.render(renderer);
-  }
-  renderer.setRenderTarget(null);
-  quad.dispose();
-  material.dispose();
+  const quad = screenPass(renderer, material);
+  whenReady(() => {
+    for (let z = 0; z < SIZE; z++) {
+      material.uniforms.slice.value = (z + 0.5) / SIZE;
+      renderer.setRenderTarget(target, z);
+      quad.render(renderer);
+    }
+    renderer.setRenderTarget(null);
+    quad.dispose();
+    material.dispose();
+  });
   return texture;
 }

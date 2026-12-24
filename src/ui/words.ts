@@ -4,6 +4,9 @@ const vi = {
   /** Name of the language in its own words, for the switch in the menu. */
   self: 'Tiếng Việt',
   title: 'Vịnh Mây – Game xây thị trấn ven biển trên trình duyệt',
+  /** On the loading screen. */
+  loading: 'Đang dựng thị trấn…',
+  cannotStart: 'Không mở được game. Game cần trình duyệt có WebGL 2.',
   /** Fixed texts. index.html refers to them with data-text, data-title and data-label. */
   page: {
     heading: 'Vịnh Mây: game xây thị trấn ven biển',
@@ -141,6 +144,8 @@ export type Words = typeof vi;
 const en: Words = {
   self: 'English',
   title: 'Vịnh Mây – Build a seaside town in your browser',
+  loading: 'Building the town…',
+  cannotStart: 'The game could not start. It needs a browser with WebGL 2.',
   page: {
     heading: 'Vịnh Mây: a game about building a seaside town',
     explore: 'Free camera · F',

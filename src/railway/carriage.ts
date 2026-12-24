@@ -5,7 +5,7 @@ import { buildCabin } from './cabin';
 import { RAIL_TOP } from './line';
 import { buildPlough, buildTruck, buildUnderframe } from './running';
 import { Shell, type End } from './shell';
-import { CAR, Y, color, forward, paint, turned } from './style';
+import { CAR, DOOR, LINING, Y, color, forward, paint, turned } from './style';
 import { GAUGE } from './track';
 
 const NOSE: End = { deep: 0.74, round: 0.56 },
@@ -60,19 +60,28 @@ function cabEnd(k: Kit, shell: Shell, end: number) {
   if (end > 0) buildPlough(k, x - 0.02, shell.width, Y.skirt - 0.12);
 }
 
-/** One carriage, standing on the rails and looking along +x. `cab` says which end, if any, has a driver. */
-export function buildCarriage(k: Kit, cab: -1 | 0 | 1) {
+/** The two doors of one side that can slide, towards the back and the front end, each in a kit of its own. */
+export type Leaves = Record<-1 | 1, Kit>;
+
+/**
+ * One carriage, standing on the rails and looking along +x. `cab` says which end, if any, has a driver.
+ * With `leaves` the doors on the -z side, where the platform is, are drawn there and can slide.
+ */
+export function buildCarriage(k: Kit, cab: -1 | 0 | 1, leaves?: Leaves) {
   const { length, width } = CAR;
   k.at([0, RAIL_TOP, 0], 0, () => {
-    const shell = new Shell(k, length, width, cab > 0 ? NOSE : JOINT, cab < 0 ? NOSE : JOINT);
+    const shellOn = (kit: Kit) => new Shell(kit, length, width, cab > 0 ? NOSE : JOINT, cab < 0 ? NOSE : JOINT),
+      shell = shellOn(k);
     // What stays closed between two heights, given the openings along the outline.
     const holes: [number, number][] = [],
       doorways: [number, number][] = [];
     for (const side of [-1, 1]) {
-      for (const x of [-1, 1]) {
-        const u = shell.on(side, x * (length / 2 - 1.5));
-        door(shell, u);
-        doorways.push([u - 0.43, u + 0.43]);
+      for (const x of [-1, 1] as const) {
+        const u = shell.on(side, x * DOOR.x),
+          leaf = side < 0 && leaves?.[x];
+        if (leaf) leaf.at([0, RAIL_TOP, 0], 0, () => door(shell, u, shellOn(leaf)));
+        else door(shell, u);
+        doorways.push([u - DOOR.half, u + DOOR.half]);
       }
       const panes = 7,
         pitch = 0.72;
@@ -100,17 +109,17 @@ export function buildCarriage(k: Kit, cab: -1 | 0 | 1) {
     between(doorways, (a, b) => {
       shell.strip(a, b, Y.skirt, Y.floor, -0.03, 0.012, color.lower, paint);
       shell.strip(a, b, Y.floor, Y.belt, 0.012, 0, color.lower, paint);
-      shell.lining(a, b, Y.floor, Y.sill, -0.1, color.wood, { surface: Surface.Indoor });
+      shell.lining(a, b, Y.floor, Y.sill, LINING, color.wood, { surface: Surface.Indoor });
       shell.bar(a, b, Y.belt, Y.sill, 0, 0.045, color.line, paint);
       shell.bar(a, b, Y.belt - 0.075, Y.belt - 0.055, 0, 0.012, color.line, paint);
       shell.bar(a, b, Y.floor + 0.07, Y.floor + 0.09, 0.008, 0.022, color.line, paint);
     });
     between([...holes, ...doorways], (a, b) => {
       shell.strip(a, b, Y.sill, Y.lintel, 0, 0, color.upper, paint);
-      shell.lining(a, b, Y.sill, Y.lintel, -0.1, color.wood, { surface: Surface.Indoor });
+      shell.lining(a, b, Y.sill, Y.lintel, LINING, color.wood, { surface: Surface.Indoor });
     });
     shell.strip(0, shell.around, Y.lintel, Y.eaves, 0, 0, color.upper, paint);
-    shell.lining(0, shell.around, Y.lintel, Y.eaves, -0.1, color.upper, { surface: Surface.Indoor });
+    shell.lining(0, shell.around, Y.lintel, Y.eaves, LINING, color.upper, { surface: Surface.Indoor });
     shell.bar(0, shell.around, Y.lintel + 0.02, Y.lintel + 0.05, 0, 0.03, color.line, paint);
     roof(k, shell, cab);
     buildCabin(k, length - 1, width, Y.floor, Y.eaves - 0.04);
@@ -119,7 +128,7 @@ export function buildCarriage(k: Kit, cab: -1 | 0 | 1) {
       buildTruck(k, (x * CAR.bogies) / 2, GAUGE);
       // A step under each door.
       for (const z of [-1, 1])
-        k.box(0.72, 0.035, 0.22, [x * (length / 2 - 1.5), Y.skirt - 0.16, z * (width / 2 - 0.04)], color.wood);
+        k.box(0.72, 0.035, 0.22, [x * DOOR.x, Y.skirt - 0.16, z * (width / 2 - 0.04)], color.wood);
     }
     for (const end of [-1, 1] as const) {
       if (cab === end) cabEnd(k, shell, end);

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { cloudlight, type Clouds } from './clouds';
+import { FIRM } from './cloudShape';
 import { highCloudsGLSL } from './highClouds';
 import type { Air } from './lighting';
+import { createMeteors } from './meteors';
 import { createMilkyWay } from './milkyWay';
 import { chance, createNightSky, nightGLSL, type NightPlan } from './nightSky';
 import { airGLSL, cloudColourGLSL, cloudsGLSL, horizonGLSL } from './skyColour';
+import { facing } from './nightLens';
 import type { SkyMood } from './skyMood';
 import { sunbeamsGLSL } from './skyRays';
 import { createStars } from './stars';
@@ -90,7 +93,7 @@ export function createSky(
         // Only the rim gives way, the middle of a cloud stays whole. Each picture needs this on its own:
         // a cloud that is still fading in is half solid all over, and would be engraved all over.
         // The same goes for a thin veil.
-        c.a=dot(smoothstep(.10,.80,solidThen+bump*4.*solidThen*(1.-solidThen)*edgeThen),share);
+        c.a=dot(smoothstep(${FIRM[0].toFixed(2)},${FIRM[1].toFixed(2)},solidThen+bump*4.*solidThen*(1.-solidThen)*edgeThen),share);
         // A closed grey sky is smoother.
         near*=1.-.65*overcast;
         nearer*=1.-.65*overcast;
@@ -120,7 +123,7 @@ export function createSky(
         if(night>.001 && h>.004){
           float here;
           vec3 s=throughLens(d,here);
-          vec3 lights=galaxyAt(s)*here*smoothstep(.0,.20,s.y)+meteorsAt(d)+auroraAt(d);
+          vec3 lights=galaxyAt(s)*here*smoothstep(.0,.20,s.y)+auroraAt(d);
           col+=lights*night*fair;
           vec3 moon=moonAt(d,moonDir);
           col+=moon*night*(1.-.95*overcast)*low;
@@ -152,7 +155,9 @@ export function createSky(
   const veil = { value: 1 },
     { seconds, night, moonDir } = uniforms;
   const stars = createStars(scene, clouds, { ...nightSky.uniforms, seconds, night, moonDir, veil });
+  const meteors = createMeteors(scene, clouds, { night, veil, moonDir }, chance);
   const size = new THREE.Vector2();
+  let last = 0;
   return {
     uniforms,
     get galaxy() {
@@ -166,13 +171,26 @@ export function createSky(
     show(on: boolean) {
       mesh.visible = on;
       stars.points.visible = on && uniforms.night.value > 0.01;
+      meteors.show(on);
     },
     update(time: number, air: Air) {
       const { day, weather, haze } = air;
       mood.update(time, day.night);
       nightSky.update(time, day.night, camera, weather);
-      clouds.update(time, air, nightSky.uniforms.galaxy.value, camera);
-      stars.update(renderer.getDrawingBufferSize(size).y);
+      // A shower wants an open sky, as the Milky Way does.
+      clouds.update(time, air, Math.max(nightSky.uniforms.galaxy.value, weather.meteors * day.night), camera);
+      renderer.getDrawingBufferSize(size);
+      stars.update(size.y);
+      const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
+      meteors.update(
+        THREE.MathUtils.clamp(time - last, 0, 0.1),
+        day.night,
+        weather.meteors,
+        facing(camera),
+        half,
+        size,
+      );
+      last = time;
       veil.value = (1 - weather.overcast) * (1 - weather.mist);
       uniforms.seconds.value = time;
       uniforms.night.value = day.night;

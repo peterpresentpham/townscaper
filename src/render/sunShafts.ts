@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass } from './prepare';
 
 /** The sun may be this far outside the picture, in half screens, before its shafts have faded. */
 const OUTSIDE = 1.7;
@@ -30,7 +30,8 @@ export function createSunShafts(
     /** 0 picks out the bright sky, the others smear it away from the sun in ever longer strokes. */
     stage: { value: 0 },
   };
-  const quad = new FullScreenQuad(
+  const quad = screenPass(
+    renderer,
     new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,

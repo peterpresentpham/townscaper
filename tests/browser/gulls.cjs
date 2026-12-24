@@ -16,7 +16,7 @@ const assert = require('node:assert/strict');
         errors.push(m.text());
       }
     });
-    await p.goto('http://127.0.0.1:3002/?sample');
+    await p.goto('http://localhost:3002/?sample');
     await p.waitForFunction(() => window.pho);
     const url = p.url();
     const state = () => p.evaluate(() => pho.birds());

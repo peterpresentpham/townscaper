@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass } from './prepare';
 
 /** Pixels along one side of a tile. */
 export const TILE = 16;
@@ -33,7 +33,8 @@ export function createCalm(renderer: THREE.WebGLRenderer, uniforms: Record<strin
       }),
   );
   const pass = (fragmentShader: string, own: Record<string, THREE.IUniform>) =>
-    new FullScreenQuad(
+    screenPass(
+      renderer,
       new THREE.ShaderMaterial({
         depthTest: false,
         depthWrite: false,

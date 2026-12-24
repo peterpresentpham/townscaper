@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass } from '../render/prepare';
 import { auroraGLSL } from './aurora';
 import { highCloudsGLSL } from './highClouds';
 import { skyInGLSL } from './skyColour';
@@ -22,7 +22,8 @@ export function createSkyMirror(renderer: THREE.WebGLRenderer, uniforms: Record<
   });
   target.texture.wrapS = THREE.RepeatWrapping;
   target.scissorTest = true;
-  const quad = new FullScreenQuad(
+  const quad = screenPass(
+    renderer,
     new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,

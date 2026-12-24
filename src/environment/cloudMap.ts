@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass } from '../render/prepare';
 import { sheetNoiseGLSL } from './sheetNoise';
 
 const SIZE = 2048;
@@ -41,7 +41,8 @@ export function createCloudMap(renderer: THREE.WebGLRenderer) {
     torn: { value: 0 },
     size: { value: 1 },
   };
-  const quad = new FullScreenQuad(
+  const quad = screenPass(
+    renderer,
     new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,

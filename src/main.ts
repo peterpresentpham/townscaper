@@ -24,6 +24,7 @@ import { createPalette } from './ui/palette';
 import { createNewsBar } from './ui/newsBar';
 import { bearingOf, skyView, townSide } from './ui/skyView';
 import { createTrainBar } from './ui/trainBar';
+import { createLoading } from './ui/loading';
 import { createKeepsake } from './ui/keepsake';
 import { createRecorder } from './ui/recorder';
 import { createSnapshot } from './ui/snapshot';
@@ -31,6 +32,7 @@ import { setupUI } from './ui/ui';
 import { createSea, waterline } from './environment/sea';
 import { CANVAS, createFinish } from './render/finish';
 import { createFence, createPace } from './render/pace';
+import { prepared } from './render/prepare';
 import { createRest } from './render/rest';
 import { createBounce } from './render/bounce/bounce';
 import * as THREE from 'three';
@@ -74,6 +76,8 @@ const debug = import.meta.env.DEV || import.meta.env.MODE === 'benchmark';
 const profiling = debug && sample && new URLSearchParams(location.search).has('profile');
 const facadeTest = debug && sample ? new URLSearchParams(location.search).get('facade') : null;
 const facadeDepth = facadeTest === 'legacy' ? 0 : facadeTest === 'shallow' ? 0.08 : 0.14;
+const loading = createLoading(!sample);
+await loading.shown();
 const KEY = 'vinh-may',
   town = new Town();
 let tool: Tool = 'house',
@@ -91,6 +95,8 @@ canvas.dataset.label = 'canvas';
 const scene = new THREE.Scene(),
   camera = new THREE.PerspectiveCamera(23, 1, 0.5, 250);
 const draw = createFinish(renderer, camera);
+// Gulls and cats arrive on their own time and wake it, so it has to be there before them.
+const rest = createRest(camera);
 renderer.info.autoReset = false;
 const profiler = profiling ? createProfiler(renderer) : undefined;
 let step = 0,
@@ -118,7 +124,11 @@ const atmosphere = createSky(
   clouds,
   skyMood,
   // Test pages show the Milky Way only when asked, so their pictures can be compared.
-  { galaxy: !sample ? 'sometimes' : location.search.includes('galaxy') ? 'always' : 'never', varied },
+  {
+    galaxy: !sample ? 'sometimes' : location.search.includes('galaxy') ? 'always' : 'never',
+    varied,
+    shower: () => weather.at(21).event === 'meteors',
+  },
 );
 sea.mirrorNight(atmosphere.uniforms);
 const around = { noise: { value: clouds.noise }, air: atmosphere.uniforms };
@@ -461,12 +471,17 @@ function placeLights(): void {
 }
 function save(): void {
   const s = town.encode();
-  history.replaceState(null, '', '#' + s);
+  let kept = false;
   try {
-    if (!sample) localStorage.setItem(KEY, s);
+    if (!sample) {
+      localStorage.setItem(KEY, s);
+      kept = true;
+    }
   } catch {
-    /* trình duyệt chặn lưu trữ: link vẫn giữ được phố */
+    /* trình duyệt chặn lưu trữ: địa chỉ giữ phố thay */
   }
+  // A town that is saved needs no place in the address.
+  history.replaceState(null, '', kept ? location.pathname + location.search : '#' + s);
   $<HTMLButtonElement>('undo').disabled = !town.canUndo;
   $<HTMLButtonElement>('redo').disabled = !town.canRedo;
   $<HTMLButtonElement>('clear').disabled = town.isEmpty;
@@ -867,9 +882,15 @@ for (const [id, what] of [
 }
 $('share').onclick = () => {
   save();
-  navigator.clipboard.writeText(location.href).then(
+  const link = new URL(location.href);
+  link.hash = town.encode();
+  navigator.clipboard.writeText(link.href).then(
     () => toast(words().toast.copied),
-    () => toast(words().toast.notCopied),
+    () => {
+      // Put it in the address bar, to be copied from there.
+      history.replaceState(null, '', link);
+      toast(words().toast.notCopied);
+    },
   );
 };
 addEventListener('keydown', (e) => {
@@ -1058,19 +1079,20 @@ sync();
 save();
 updateSky(0, 0, true);
 const bootMs = performance.now() - t0;
-void draw.warm(scene, [new THREE.Mesh(dustGeo, dustMat)]);
+// Everything is built side by side while the loading screen shows, instead of one by one during the first picture.
+await prepared(draw.warm(scene, [new THREE.Mesh(dustGeo, dustMat)]));
 
 let prev = performance.now(),
   shownSecond = -1;
-const rest = createRest(camera);
 const pace = createPace(),
   fence = createFence(renderer.getContext() as WebGL2RenderingContext);
 const keepsake = createKeepsake(),
   snapshot = createSnapshot(canvas, keepsake, toast),
   recorder = createRecorder(canvas, keepsake, toast);
 renderer.setAnimationLoop((now) => {
+  loading.tick(fence.done);
   // Tests step through frames by hand, so there every frame counts.
-  if (motion || snapshot.waiting || recorder.running) rest.wake();
+  if (motion || loading.open || snapshot.waiting || recorder.running) rest.wake();
   else if (!profiling && rest.resting()) {
     prev = now;
     return;
@@ -1216,6 +1238,7 @@ renderer.setAnimationLoop((now) => {
   fence.set();
   snapshot.take();
   recorder.frame();
+  loading.drawn();
   profiler?.end(shadow);
 });
 

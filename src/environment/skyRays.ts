@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass } from '../render/prepare';
 import { cloudShapeGLSL, pictureGLSL } from './cloudShape';
 
 /** Rays are soft, so a small picture of the whole sky is enough. */
@@ -16,6 +16,7 @@ const drawing = `
     return textureLod(clouds,vec2(atan(d.z,d.x)/6.2831853+.5,up/(up+60.)/.6),0.).a;
   }
   void main(){
+    lightDir=lightThen[0]; cover=coverThen[0]; presence=presenceThen[0];
     vec3 d=wayOf(at);
     // r: how open the way is from here towards the sun. Gaps between clouds send out a fan.
     float open=0., all=0.;
@@ -98,7 +99,8 @@ export function createSkyRays(renderer: THREE.WebGLRenderer, shape: Record<strin
     sunDir: { value: new THREE.Vector3(0, 1, 0) },
     slant: { value: new THREE.Vector3(0, 1, 0) },
   };
-  const quad = new FullScreenQuad(
+  const quad = screenPass(
+    renderer,
     new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,

@@ -5,7 +5,7 @@ import { createCalm, TILE } from './calm';
 import { createCreases, creasesGLSL, REACH, spreadGLSL } from './creases';
 import { createSunShafts, type Sunlight } from './sunShafts';
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass } from './prepare';
 
 /**
  * All that is ever drawn on the canvas itself is one sheet that covers it. It needs no depth of its own, and
@@ -43,7 +43,8 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
     pixel: { value: new THREE.Vector2() },
   };
   const creases = createCreases(renderer, shared);
-  const quad = new FullScreenQuad(
+  const quad = screenPass(
+    renderer,
     new THREE.ShaderMaterial({
       uniforms: {
         ...shared,
@@ -153,6 +154,7 @@ export function createFinish(renderer: THREE.WebGLRenderer, camera: THREE.Perspe
       }
     `,
     }),
+    true,
   );
   const size = new THREE.Vector2();
   const draw = (

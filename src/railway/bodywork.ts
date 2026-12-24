@@ -1,7 +1,7 @@
 import type { Kit, Vec3 } from '../render/kit';
 import { Surface } from '../render/surfaces';
 import { Shell } from './shell';
-import { Y, color, forward, paint, turned } from './style';
+import { DOOR, LINING, Y, color, forward, paint, turned } from './style';
 
 /** An opening with a wooden sash, a small upper pane and clear glass, set into the wall. */
 export function pane(shell: Shell, middle: number, wide: number, low: number = Y.sill, high: number = Y.lintel) {
@@ -25,10 +25,10 @@ export function pane(shell: Shell, middle: number, wide: number, low: number = Y
   shell.strip(a, b, low, high, deep, deep, color.glass, { water: true });
 }
 
-export function door(shell: Shell, middle: number) {
-  const half = 0.43,
-    a = middle - half,
-    b = middle + half,
+/** A door in its frame. One that slides has a `leaf` of its own to be drawn on, and leaves an opening behind. */
+export function door(shell: Shell, middle: number, leaf = shell) {
+  const a = middle - DOOR.half,
+    b = middle + DOOR.half,
     deep = -0.06,
     wood = { surface: Surface.Gloss, jitter: 0.03 };
   shell.jamb(a, Y.floor, Y.belt, deep, 0, 1, color.lower, paint);
@@ -39,18 +39,31 @@ export function door(shell: Shell, middle: number) {
   const low = Y.belt + 0.02,
     high = Y.lintel - 0.12,
     rail = 0.11;
-  shell.strip(a, b, Y.floor, low, deep, deep, color.wood, wood);
-  shell.strip(a, b, high, Y.lintel, deep, deep, color.wood, wood);
-  for (const u of [a, b - rail]) shell.strip(u, u + rail, low, high, deep, deep, color.wood, wood);
-  shell.strip(a + rail, b - rail, low, high, deep - 0.025, deep - 0.025, color.glass, { water: true });
+  leaf.strip(a, b, Y.floor, low, deep, deep, color.wood, wood);
+  leaf.strip(a, b, high, Y.lintel, deep, deep, color.wood, wood);
+  for (const u of [a, b - rail]) leaf.strip(u, u + rail, low, high, deep, deep, color.wood, wood);
+  leaf.strip(a + rail, b - rail, low, high, deep - 0.025, deep - 0.025, color.glass, { water: true });
   // Two sunken panels, a kick plate and a handle.
   for (const [u0, u1] of [
     [a + 0.09, middle - 0.03],
     [middle + 0.03, b - 0.09],
   ])
-    shell.bar(u0, u1, Y.floor + 0.22, Y.belt - 0.1, deep, deep + 0.022, color.sash, wood);
-  shell.bar(a, b, Y.floor, Y.floor + 0.11, deep, deep + 0.012, color.brass, paint);
-  shell.bar(b - 0.09, b - 0.05, Y.belt - 0.05, Y.belt + 0.12, deep, deep + 0.05, color.brass, paint);
+    leaf.bar(u0, u1, Y.floor + 0.22, Y.belt - 0.1, deep, deep + 0.022, color.sash, wood);
+  leaf.bar(a, b, Y.floor, Y.floor + 0.11, deep, deep + 0.012, color.brass, paint);
+  leaf.bar(b - 0.09, b - 0.05, Y.belt - 0.05, Y.belt + 0.12, deep, deep + 0.05, color.brass, paint);
+  if (leaf !== shell) {
+    // The wall is as thick as the frame and the lining together, and so nearly is the leaf.
+    const back = LINING + 0.005;
+    for (const [u, way] of [
+      [a, 1],
+      [b, -1],
+    ]) {
+      shell.jamb(u, Y.floor, Y.lintel, LINING, deep, way, color.wood, wood);
+      leaf.jamb(u, Y.floor, Y.lintel, back, deep, -way, color.wood, wood);
+    }
+    shell.strip(a, b, Y.lintel, Y.lintel, LINING, deep, color.wood, wood);
+    shell.strip(a, b, Y.floor, Y.floor, 0, LINING, color.brass, paint);
+  }
   // Gutter over the door, handrails beside it.
   shell.bar(a - 0.12, b + 0.12, Y.eaves - 0.13, Y.eaves - 0.09, 0, 0.06, color.upper, paint);
   for (const u of [a - 0.07, b + 0.05])

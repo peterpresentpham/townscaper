@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass } from '../render/prepare';
 import { rng } from '../render/kit';
 import { BEARING } from './wind';
 
@@ -75,7 +75,7 @@ export function createWaves(renderer: THREE.WebGLRenderer) {
         gl_FragColor=vec4(sum.xy*even.x,sum.z*even.y,1.);
       }`,
   });
-  const quad = new FullScreenQuad(material);
+  const quad = screenPass(renderer, material);
   let drawn = NaN;
   const even = material.uniforms.even.value as THREE.Vector2,
     carrying = waves.flatMap((w, n) => (Math.hypot(w.x, w.y) < CARRIES ? [[w, sizes[n]] as const] : []));

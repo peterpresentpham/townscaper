@@ -7,7 +7,7 @@ const PICTURE = { width: 2048, height: 768 };
 const SPAN = 1.4;
 const PIECES = 84;
 /** A slow computer may fall behind, but never draws more strips than this in one frame. */
-const MOST = 2;
+const MOST = 3;
 /** After a quick turn there is no such picture yet. The first one is drawn and faded in this much faster. */
 const RUSH = { draw: 2, fade: 6 };
 /** How far a picture reaches beyond the view on every side, as a share of it, so that the view can turn a little. */
@@ -22,6 +22,9 @@ const rowOf = (degrees: number) => degrees / (degrees + 60) / 0.6;
 /**
  * The clouds in view, sharper than in the picture of the whole sky and drawn anew every moment. So they hardly
  * have to be moved about in between. Where the view turns faster than this can follow, the whole sky shows.
+ *
+ * It must always show the very same sky as the big pictures, only sharper. Whenever it had newer weather than they,
+ * a turn of the view uncovered another sky beside it, with a cut straight down between the two.
  */
 export function createCloudWindow(
   renderer: THREE.WebGLRenderer,
@@ -86,12 +89,14 @@ export function createCloudWindow(
     uniforms,
     /**
      * `freeze` sets the shape shader to that moment and that part of the sky, and `aim` returns there before a
-     * strip is drawn. `changed` asks for a new picture even while time stands still.
+     * strip is drawn. `changed` asks for a new picture even while
+     * time stands still. While the whole sky is `busy` with a sudden change, there is nothing to go by.
      */
     update(
       seconds: number,
       camera: THREE.PerspectiveCamera,
       changed: boolean,
+      busy: boolean,
       freeze: (moment: number, area: THREE.Vector4) => void,
       aim: () => void,
     ) {
@@ -99,13 +104,13 @@ export function createCloudWindow(
         dt = last < 0 ? 0 : seconds - last;
       last = seconds;
       const inView = look(camera);
-      if (changed) {
+      if (changed || busy) {
         // What is shown no longer fits the light. The whole sky takes over until this has caught up.
         for (const picture of Object.values(pictures)) picture.area.z = 0;
         piece = PIECES;
         fade = PIECES;
       }
-      if (piece >= PIECES && fade >= PIECES && inView && !(still && holds(pictures.after))) {
+      if (piece >= PIECES && fade >= PIECES && inView && !busy && !(still && holds(pictures.after))) {
         const { next } = pictures;
         rush = !holds(pictures.after);
         next.moment = seconds + (still ? 0 : (rush ? 1 / RUSH.draw + 1 / RUSH.fade : 2) * SPAN);

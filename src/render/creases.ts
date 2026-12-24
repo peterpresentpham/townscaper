@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { screenPass } from './prepare';
 import { depthGLSL, TILE } from './calm';
 
 /** Pixels from which shade in a gap still counts, and the same for a view from close by. */
@@ -79,7 +79,8 @@ export function createCreases(renderer: THREE.WebGLRenderer, shared: Record<stri
     minFilter: THREE.NearestFilter,
     magFilter: THREE.NearestFilter,
   });
-  const quad = new FullScreenQuad(
+  const quad = screenPass(
+    renderer,
     new THREE.ShaderMaterial({
       depthTest: false,
       depthWrite: false,
