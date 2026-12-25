@@ -268,6 +268,8 @@ export function cameraRig(
 
   return {
     restore,
+    /** Drops what a finger is dragging, once that finger does something else. */
+    letGo: () => grab.stop(),
     limitOrbit,
     /** Whether the view may stay with this target, seen from so far away. */
     holds: ({ x, z }: THREE.Vector3, distance: number) => Math.max(Math.abs(x), Math.abs(z)) <= roomFor(distance),

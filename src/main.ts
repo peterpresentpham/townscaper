@@ -16,6 +16,7 @@ import { blow } from './environment/wind';
 import { createRailway, GUESTS } from './railway/railway';
 import { createRide } from './railway/ride';
 import { createRoost } from './railway/roost';
+import { buzz, createAim, openingShare, slopOf, underFinger } from './ui/fingers';
 import { createFlight } from './ui/flight';
 import { createHints } from './ui/hints';
 import { createKeyboard } from './ui/keyboard';
@@ -31,6 +32,7 @@ import { createSnapshot } from './ui/snapshot';
 import { setupUI } from './ui/ui';
 import { createSea, waterline } from './environment/sea';
 import { CANVAS, createFinish } from './render/finish';
+import { createEase } from './render/ease';
 import { createFence, createPace } from './render/pace';
 import { prepared } from './render/prepare';
 import { createRest } from './render/rest';
@@ -205,7 +207,11 @@ if (sample) skyMood.choose(query.get('sky') ?? '');
 const testWeather = CHOICES.find((c) => c === query.get('weather'));
 const weather = createWeather(
   sample ? (testWeather ?? 'clear') : 'auto',
-  () => soundscape.thunder(),
+  (flash) => {
+    atmosphere.strike(flash);
+    // A bolt comes down close by. Veins crawl far up in the clouds.
+    soundscape.thunder({ sheet: undefined, veins: 0.6, bolt: 0.05 }[flash]);
+  },
   daylight.hour,
   savedDay,
 );
@@ -648,6 +654,7 @@ const nav = navigation(
   (free) => {
     if (down && painting()) finish();
     touches.clear();
+    aim.stop();
     down = null;
     lift = 0;
     hover(null);
@@ -680,12 +687,38 @@ const rig = cameraRig(
 const ride = createRide(camera, canvas, railway.cars[1], GUESTS + 1, (on) => {
   if (down && painting()) finish();
   touches.clear();
+  aim.stop();
   down = null;
   lift = 0;
   controls.enabled = !on && !nav.free;
   document.body.classList.toggle('riding', on);
   hover(null);
 });
+const aim = createAim(canvas, (at) => {
+  // The finger points now, so the view stands still until it lifts.
+  controls.enabled = false;
+  rig.letGo();
+  hints.hide();
+  rest.wake();
+  hover(pick(at));
+});
+/** The edges of the marked room, as they lie on the screen: x, y of both ends of each. */
+function outline(): number[] {
+  const corners = cursor.geometry.getAttribute('position'),
+    corner = new THREE.Vector3();
+  return Array.from({ length: corners.count }, (_, n) => {
+    corner.fromBufferAttribute(corners, n).applyMatrix4(cursor.matrixWorld).project(camera);
+    return [((corner.x + 1) / 2) * innerWidth, ((1 - corner.y) / 2) * innerHeight];
+  }).flat();
+}
+/** What a finger or the mouse means. After aiming it is exactly the spot that was shown. */
+function meant(e: PointerEvent): Hit | null {
+  if (e.pointerType !== 'touch' || aim.aiming) return pick(e);
+  return underFinger(e, pick, (h) => {
+    const { i, f } = tool === 'house' ? target(h) : h;
+    return i + ':' + f;
+  });
+}
 const modes = createModes(nav, ride),
   away = () => modes.away;
 const flight = createFlight(camera, controls, canvas);
@@ -701,13 +734,15 @@ function watchSky(what: Wonder): void {
   rig.restore();
   const houses = views.map((v) => v.box).filter((_, i) => town.cells[i].t !== 'water' || town.cells[i].rooms.length),
     box = houses.reduce((all, house) => all.union(house), new THREE.Box3());
-  const { aurora, nightLens } = atmosphere.uniforms;
+  const { aurora, nightLens, bowSun } = atmosphere.uniforms,
+    // A rainbow keeps its place while the sun moves on.
+    sun = what === 'rainbow' ? bowSun.value : air.day.sun;
   const bearing = bearingOf(what, facing(camera), {
     aurora: aurora.value,
     lens: nightLens.value.x,
-    sun: air.day.sun,
+    sun,
   });
-  const { eye, target } = skyView(camera, houses, what, bearing, townSide(what, bearing, air.day.sun), rig.holds);
+  const { eye, target } = skyView(camera, houses, what, bearing, townSide(what, bearing, sun), rig.holds);
   flight.go(eye, target, box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()));
 }
 /** What the news tells of. Test pages stay quiet, unless they ask for one with `news`. */
@@ -733,6 +768,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (away()) return;
   touches.add(e.pointerId);
   if (touches.size > 1) {
+    if (aim.aiming) hover(null);
+    aim.stop();
     if (down && painting()) {
       // The first finger of a two-finger drag has already painted a cell: take it back.
       const slip = !down.moved && town.encode() !== down.before;
@@ -750,6 +787,7 @@ canvas.addEventListener('pointerdown', (e) => {
     last: -1,
     before: town.encode(),
   };
+  if (!painting()) aim.press(e);
   if (down.button === 0 && painting()) {
     down.last = pick(e)?.i ?? -1;
     if (down.last >= 0) paint(down.last);
@@ -757,7 +795,11 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointermove', (e) => {
   if (away()) return;
-  if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) down.moved = true;
+  if (down && !aim.aiming && Math.hypot(e.clientX - down.x, e.clientY - down.y) > slopOf(e)) {
+    down.moved = true;
+    aim.stop();
+  }
+  aim.move(e);
   const rotating = down?.moved && !(down.button === 0 && painting());
   const h = rotating ? null : pick(e);
   hover(h);
@@ -773,6 +815,7 @@ function finish(): void {
 canvas.addEventListener('pointerup', (e) => {
   if (away()) return;
   touches.delete(e.pointerId);
+  if (!touches.size) controls.enabled = true;
   if (!down) return;
   if (!down.moved && down.button === 1) {
     const result = trace(e);
@@ -785,22 +828,28 @@ canvas.addEventListener('pointerup', (e) => {
       placeLights();
     }
   } else if (!down.moved && !(down.button === 0 && painting())) {
-    const h = pick(e);
+    const h = meant(e);
     if (!h && ride.open(railway.timetable.trip) && railway.meets(ray.ray)) ride.getOn();
     if (h) {
+      const before = town.encode();
       if (down.button === 2 || tool === 'erase') erase(h);
       else if (tool === 'house') build(h);
+      if (e.pointerType === 'touch' && town.encode() !== before) buzz(tool === 'erase' ? [10, 40, 10] : 14);
       hover(pick(e));
     }
   }
   down = null;
+  aim.stop();
   finish();
   if (e.pointerType === 'touch') hover(null);
 });
 canvas.addEventListener('pointercancel', (e) => {
   if (away()) return;
   touches.delete(e.pointerId);
+  if (!touches.size) controls.enabled = true;
   if (down) finish();
+  if (aim.aiming) hover(null);
+  aim.stop();
   down = null;
 });
 canvas.addEventListener('pointerleave', () => hover(null));
@@ -1037,6 +1086,12 @@ function frameView(coast: boolean) {
   camera.updateMatrixWorld();
 }
 frameTown();
+{
+  const share = openingShare(camera, controls.getDistance(), S);
+  camera.position.sub(controls.target).multiplyScalar(share).add(controls.target);
+  controls.update();
+  camera.updateMatrixWorld();
+}
 setupUI(frameTown, modes);
 createKeyboard({
   town,
@@ -1082,9 +1137,14 @@ const bootMs = performance.now() - t0;
 // Everything is built side by side while the loading screen shows, instead of one by one during the first picture.
 await prepared(draw.warm(scene, [new THREE.Mesh(dustGeo, dustMat)]));
 
+/** The world moves on by no more than this many seconds in one picture. Rests between pictures are shorter. */
+const LONGEST = 0.1;
+/** Something rare moves in the sky. The Milky Way stands still, and comes on most clear nights. */
+let rare = false;
 let prev = performance.now(),
   shownSecond = -1;
 const pace = createPace(),
+  ease = createEase(camera),
   fence = createFence(renderer.getContext() as WebGL2RenderingContext);
 const keepsake = createKeepsake(),
   snapshot = createSnapshot(canvas, keepsake, toast),
@@ -1097,10 +1157,12 @@ renderer.setAnimationLoop((now) => {
     prev = now;
     return;
   }
-  if (!profiling && !pace.due(now, fence.done)) return;
+  const special =
+    rare || ride.on || railway.timetable.trip !== null || recorder.running || snapshot.waiting || loading.open;
+  if (!profiling && !pace.due(now, fence.done, ease(special))) return;
   profiler?.begin(now);
   // The first frame can carry a time from before the game finished loading.
-  const dt = step || THREE.MathUtils.clamp((now - prev) / 1000, 0, 0.05);
+  const dt = step || THREE.MathUtils.clamp((now - prev) / 1000, 0, LONGEST);
   const advancing = motion || step > 0;
   const passed = advancing ? step || Math.max(0, (now - prev) / 1000) : 0;
   step = 0;
@@ -1161,6 +1223,12 @@ renderer.setAnimationLoop((now) => {
   const proximity = THREE.MathUtils.smoothstep(controls.getDistance(), 11, 35);
   fill.material.opacity = tool === 'erase' ? 0.28 : 0.063 + 0.195 * proximity;
   cursor.material.opacity = 0.44 + 0.34 * proximity;
+  if (aim.aiming) {
+    // A finger looks for it on a small screen, often in full sun.
+    fill.material.opacity = 0.62;
+    fill.material.color.set(tool === 'erase' ? '#ff5a3c' : C.walls[color]);
+    cursor.material.opacity = 1;
+  }
   shadows.focus();
   const detailAt = profiler ? performance.now() : 0;
   details.update(camera, views, mats, innerWidth, innerHeight);
@@ -1191,7 +1259,9 @@ renderer.setAnimationLoop((now) => {
   railway.update(passed, daylight.mode === 'auto' ? daylight.hour : null, elapsed, air);
   ride.update(railway.timetable.trip, elapsed);
   trainBar(railway.timetable.trip, railway.timetable.soon);
-  newsBar(dt, comingUp());
+  const news = comingUp();
+  rare = news.some(({ what, here }) => here && what !== 'galaxy');
+  newsBar(dt, news);
   roost(railway.timetable.trip, air.day.night);
   const refresh = elapsed - lastEcho > 0.12;
   if (refresh) lastEcho = elapsed;
@@ -1236,6 +1306,7 @@ renderer.setAnimationLoop((now) => {
   boundary.line.visible = edge;
   draw(scene, ultra, air.day.night, fog, air.weather.mist, sunlight(air), profiler?.mark);
   fence.set();
+  aim.show(aim.aiming && cursor.visible ? outline() : []);
   snapshot.take();
   recorder.frame();
   loading.drawn();

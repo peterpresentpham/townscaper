@@ -53,10 +53,19 @@ export function createPace() {
     get every() {
       return every;
     },
-    /** Call on every tick. True when it is time for a picture. `spare` says that the last one was done early. */
-    due(now: number, spare: () => boolean) {
+    /**
+     * Call on every tick. True when it is time for a picture. `spare` says that the last one was done early.
+     * `least` is the time there should at least be from one picture to the next, see ease.ts.
+     */
+    due(now: number, spare: () => boolean, least = 0) {
       const gap = now - last;
       last = now;
+      const wanted = screen ? Math.round(least / screen) : 0;
+      if (wanted > every) {
+        // Fewer pictures than the card could do tell nothing about how many it can.
+        tick = (tick + 1) % wanted;
+        return tick === 0;
+      }
       // Back from another tab, or something else held up the page for a moment.
       if (gap > 250) restart();
       else {

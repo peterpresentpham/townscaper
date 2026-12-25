@@ -81,7 +81,7 @@ const vi = {
   hints: {
     house: {
       mouse: 'Bấm để xây · Chuột phải để dỡ · Kéo để xoay, kéo chuột phải để dời · Cuộn để tới chỗ con trỏ',
-      touch: 'Chạm để xây · Kéo để xoay · Hai ngón để dời, chụm để phóng to',
+      touch: 'Chạm để xây, giữ để ngắm rồi thả · Kéo để xoay · Hai ngón để dời, phóng to',
     },
     road: {
       mouse: 'Bấm hoặc kéo trên mặt nước để lát bến · Kéo chuột phải để đổi góc nhìn',
@@ -93,7 +93,7 @@ const vi = {
     },
     erase: {
       mouse: 'Bấm vào tầng nhà hoặc bến để dỡ · Ctrl Z để lấy lại',
-      touch: 'Chạm vào tầng nhà hoặc bến để dỡ · Mũi tên phía trên để lấy lại',
+      touch: 'Chạm vào tầng nhà hoặc bến để dỡ, giữ để ngắm · Mũi tên quay lại để lấy lại',
     },
   },
   /** What the keyboard has come to, read out by screen readers. */
@@ -220,7 +220,7 @@ const en: Words = {
     house: {
       mouse:
         'Click to build · Right-click to remove · Drag to turn, right-drag to move · Scroll to zoom to the pointer',
-      touch: 'Tap to build · Drag to turn · Two fingers to move, pinch to zoom',
+      touch: 'Tap to build, hold to aim and let go · Drag to turn · Two fingers to move and zoom',
     },
     road: {
       mouse: 'Click or drag over the water to lay quays · Right-drag to change the view',
@@ -232,7 +232,7 @@ const en: Words = {
     },
     erase: {
       mouse: 'Click a floor or a quay to remove it · Ctrl Z brings it back',
-      touch: 'Tap a floor or a quay to remove it · The arrow above brings it back',
+      touch: 'Tap a floor or a quay to remove it, hold to aim · The back arrow brings it back',
     },
   },
   place: {

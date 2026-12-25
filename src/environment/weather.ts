@@ -1,5 +1,7 @@
 import { DAY_LENGTH } from './daylight.ts';
 import { createForecast, type NightEvent } from './forecast.ts';
+import type { Flash } from './lightningShape.ts';
+import { createRainbow } from './rainbow.ts';
 
 /** What the sky is doing right now. Every level runs from 0 to 1 and changes gradually. */
 export interface Weather {
@@ -49,11 +51,13 @@ const WET_RATE = 0.12,
 const SNOW_RATE = 0.045,
   MELT_RATE = 0.05,
   WASH_RATE = 0.12;
-const RAINBOW_STAY = 35;
 /** Northern lights and meteor showers build up over some twenty seconds. */
 const EVENT_RATE = 0.05 * HURRY;
 /** Quiet time between flashes. Kept long: quick flashes are unsafe for some players. */
 const FLASH_GAP: [number, number] = [7, 15];
+/** Share of the flashes that show veins below the clouds, and of those that strike the sea. A storm has about five. */
+const VEINS = 0.3,
+  BOLT = 0.04;
 
 // eslint-disable-next-line no-restricted-properties -- passing weather never shapes the town
 const between = ([a, b]: [number, number]) => a + Math.random() * (b - a);
@@ -63,7 +67,7 @@ const near = (from: number, to: number, by: number) => (from < to ? Math.min(to,
  * On `auto` the weather follows the forecast, which starts at `hour` of its first day. With `saved`, a `day` from
  * an earlier visit, that day goes on.
  */
-export function createWeather(choice: WeatherChoice, thunder: () => void, hour = 8, saved = '') {
+export function createWeather(choice: WeatherChoice, thunder: (flash: Flash) => void, hour = 8, saved = '') {
   const now: Weather = {
     overcast: 0,
     coming: 0,
@@ -82,13 +86,14 @@ export function createWeather(choice: WeatherChoice, thunder: () => void, hour =
   const forecast = createForecast(() => Math.random(), saved);
   /** An event that test pages keep on showing. */
   let shown: NightEvent | undefined;
+  /** The only flash that test pages want. */
+  let wanted: Flash | undefined;
   let kind: WeatherKind = choice === 'auto' ? forecast.at(hour) : choice;
   let sinceFlash = Infinity,
-    nextFlash = between(FLASH_GAP),
-    rainbowLeft = 0;
+    nextFlash = between(FLASH_GAP);
+  const rainbow = createRainbow(HURRY);
 
   function turn(next: WeatherKind) {
-    if (now.rain > 0.3 && (next === 'clear' || next === 'cloudy')) rainbowLeft = RAINBOW_STAY;
     kind = next;
   }
   /** Moves the clock on by `passed` seconds, or to `time` where the game knows the hour. */
@@ -97,6 +102,10 @@ export function createWeather(choice: WeatherChoice, thunder: () => void, hour =
     hour = time ?? (hour + (passed * 24) / DAY_LENGTH) % 24;
     // Whole days go by while the page is hidden.
     forecast.turn(Math.max(Number(hour < before), Math.floor(passed / DAY_LENGTH)));
+  }
+  function anyFlash(): Flash {
+    const roll = between([0, 1]);
+    return roll < BOLT ? 'bolt' : roll < BOLT + VEINS ? 'veins' : 'sheet';
   }
   const goal = (key: keyof Sky) => (KINDS[kind].sky as Partial<Sky>)[key] ?? 0;
 
@@ -124,6 +133,11 @@ export function createWeather(choice: WeatherChoice, thunder: () => void, hour =
     show(event?: NightEvent) {
       shown = event;
     },
+    /** For test pages: every flash is of this kind, and the first comes soon. */
+    flashOnly(flash?: Flash) {
+      wanted = flash;
+      if (flash) nextFlash = 1.5;
+    },
     /**
      * With `instant`, the chosen weather is shown at once, including wet streets and settled snow. `passed` also
      * counts the time the page was hidden. `time` is the hour of the day, or null while that stands still.
@@ -150,9 +164,7 @@ export function createWeather(choice: WeatherChoice, thunder: () => void, hour =
         now.frost = near(now.frost, now.snow > 0.2 ? 1 : 0, dt * (now.snow > 0.2 ? SNOW_RATE : melt));
       }
 
-      rainbowLeft = Math.max(0, rainbowLeft - dt);
-      const bow = rainbowLeft > 8 || (kind === 'sunshower' && now.rain > 0.2) ? 1 - now.overcast * 0.6 : 0;
-      now.rainbow = near(now.rainbow, bow, dt * 0.15);
+      now.rainbow = rainbow(dt, now);
 
       const event = shown ?? forecast.tonight(hour);
       for (const key of ['meteors', 'aurora'] as const)
@@ -162,7 +174,7 @@ export function createWeather(choice: WeatherChoice, thunder: () => void, hour =
       if (now.storm > 0.7 && (nextFlash -= dt) <= 0) {
         sinceFlash = 0;
         nextFlash = between(FLASH_GAP);
-        thunder();
+        thunder(wanted ?? anyFlash());
       }
       now.flash = instant ? 0 : Math.exp(-sinceFlash * 5) * now.storm;
     },

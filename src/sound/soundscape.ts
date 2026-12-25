@@ -128,9 +128,9 @@ export function createSoundscape(read: () => Scene) {
   return {
     /** Where the player hears what they build. */
     hear: (camera: THREE.PerspectiveCamera, spot: THREE.Vector3) => heardAt(camera, spot, 24),
-    /** Call when lightning flashes. */
-    thunder() {
-      if (playing && sound.on && awake()) playing.scape.strike(playing.stage.ctx.currentTime, chance());
+    /** Call when lightning flashes. `far` 0 is right overhead, 1 is at its furthest. */
+    thunder(far = chance()) {
+      if (playing && sound.on && awake()) playing.scape.strike(playing.stage.ctx.currentTime, far);
     },
   };
 }

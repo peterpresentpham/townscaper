@@ -3,6 +3,7 @@ import { crownOf, type Crown } from '../building/towers';
 import { cellAt, hash } from '../core/grid';
 import { Town } from '../core/town';
 import type { NightEvent } from '../environment/forecast';
+import type { Flash } from '../environment/lightningShape';
 import type { WeatherKind } from '../environment/weather';
 import type { Board, Spot, Wish } from './boards';
 
@@ -149,6 +150,20 @@ const sky = (name: string, hour: number, weather: WeatherKind = 'clear', event?:
   size: 17,
   look: { ...LOW, hour, weather, event },
 });
+/** One kind of lightning, again and again, every 7 to 15 seconds as in the game. */
+const flashing = (name: string, flash: Flash): Spot => ({
+  name,
+  at: [-6, 2, 0],
+  size: 17,
+  look: { ...LOW, hour: 19, weather: 'storm', flash },
+});
+/** Looks away from the sun as a shower ends. The bow is there after some 16 seconds and gone after a minute. */
+const RAINBOW: Spot = {
+  name: 'Cầu vồng sau mưa (đợi 16 giây)',
+  at: [-6, 2, 0],
+  size: 17,
+  look: { eye: [-30, -0.75, -67], target: [6, 9, -7], hour: 16.3, weather: 'rain', then: 'clear' },
+};
 export function skies(wish: Wish): Board {
   return {
     ...quarter(wish),
@@ -163,7 +178,10 @@ export function skies(wish: Wish): Board {
       sky('Nhiều mây', 10, 'cloudy'),
       sky('Mưa', 14, 'rain'),
       sky('Mưa bóng mây', 16.5, 'sunshower'),
+      RAINBOW,
       sky('Giông, sấm chớp', 15, 'storm'),
+      flashing('Chớp nhì nhằng trên mây', 'veins'),
+      flashing('Sét đánh xuống biển', 'bolt'),
       sky('Sương mù', 8, 'fog'),
       sky('Tuyết', 11, 'snow'),
     ],

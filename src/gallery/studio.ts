@@ -112,7 +112,7 @@ export function createStudio(holder: HTMLElement) {
   scene.fog = fog;
   scene.add(sun, ambient, ...lamps);
   const bounce = createBounce({ sun, sky: ambient }, () => {});
-  const weather = createWeather('clear', () => {});
+  const weather = createWeather('clear', sky.strike);
   weather.update(1, true);
   const air: Air = { day: daylightAt(10), weather: weather.now, haze: new THREE.Color(), fog, gloom: 0 };
   const light = createLighting({ sun, sky: ambient, lamps, mats, fog, background }, air);
@@ -254,7 +254,9 @@ export function createStudio(holder: HTMLElement) {
     if (spot.trip !== undefined) setTrip(spot.trip, false);
     if (spot.look) {
       weather.show(spot.look.event);
+      weather.flashOnly(spot.look.flash);
       setWeather(spot.look.weather);
+      if (spot.look.then) weather.choose(spot.look.then);
       setHour(spot.look.hour);
       camera.position.fromArray(spot.look.eye);
       controls.target.fromArray(spot.look.target);

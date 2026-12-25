@@ -68,7 +68,7 @@ Chép `.env-example` thành `.env` rồi sửa. Đổi xong phải khởi độn
 | Dời | Nắm tường thì đi lên xuống. Nắm mái, đất hoặc biển thì đi ngang. WASD dời ngang, Q/E hạ hoặc nâng |
 | Phóng to | Cuộn, phóng tới chỗ con trỏ. Shift + bấm trái để đổi tâm nhìn |
 | Camera | B sát biển, Home toàn cảnh, F tự do. Khi tự do: WASD di chuyển, Q/E hạ hoặc nâng, bấm sân để đến |
-| Cảm ứng | Chạm để xây. Một ngón làm việc đang chọn, hai ngón làm việc còn lại, chụm để phóng. Khi tô: hai ngón để dời. Khi tự do: kéo để nhìn, hai ngón để di chuyển |
+| Cảm ứng | Chạm để xây hoặc dỡ. Giữ 0,3 giây để ngắm: hiện khung ô sắp xây và kính lúp, trượt để chỉnh, nhấc tay để đặt, thêm ngón thứ hai để bỏ. Một ngón làm việc đang chọn, hai ngón làm việc còn lại, chụm để phóng. Khi tô: hai ngón để dời. Khi tự do: kéo để nhìn, hai ngón để di chuyển |
 | Hoàn tác, làm lại | Ctrl hoặc Cmd + Z, thêm Shift để làm lại |
 | Chơi bằng bàn phím | Mũi tên chọn ô, Enter hoặc phím cách dùng công cụ, Delete dỡ. Shift + mũi tên để xoay, + và − để phóng. Chỉ khi không có nút nào đang được chọn |
 | Tàu tới | Thanh báo hiện ở trên: **Ngắm tàu** đưa camera xuống sát nước, **Lên tàu** (hoặc bấm thẳng vào tàu) để ngồi bên cửa sổ, kéo để nhìn quanh |
@@ -201,6 +201,7 @@ Thay cho lớp sáng trời đều của Three.js trên nhà, cây và thuyền.
 | Phần | File |
 | --- | --- |
 | Nhịp khung hình đều | [pace.ts](../src/render/pace.ts) |
+| Giảm nhịp khi không ai chơi | [ease.ts](../src/render/ease.ts) |
 | Ngừng vẽ khi cảnh đứng yên | [rest.ts](../src/render/rest.ts) |
 | Tìm vùng toàn nước hay toàn trời | [calm.ts](../src/render/calm.ts) |
 | Bỏ qua đèn đang tắt | [thriftyLight.ts](../src/render/thriftyLight.ts) |
@@ -209,6 +210,7 @@ Thay cho lớp sáng trời đều của Three.js trên nhà, cây và thuyền.
 - **Dựng nhà:** `k.box` và `k.rod` nhanh hơn hẳn `k.add`. `pack` ghép các mảnh của một ô và bỏ đỉnh trùng.
 - **Nhà không mang hướng mặt (`normal`).** Nhờ vậy các mặt của một cái hộp dùng chung đỉnh. Shader tự tính hướng mặt, còn [flatShadow.ts](../src/render/flatShadow.ts) lo phần dời bóng đổ. Thêm lại `normal` vào nhà thì số đỉnh tăng gấp ba và bóng bị dời hai lần.
 - **Nhịp:** card đồ hoạ không kịp tần số màn hình thì `pace` vẽ cách một nhịp cho đều, rồi thử lại khi card rảnh. Trang có `profile` không qua `pace`.
+- **Đỡ nóng máy:** `ease` cho 60 hình/giây khi đang chơi, chỉ lúc góc nhìn chuyển động mới theo hết tần số màn hình. Sau 20 giây không chạm, hoặc đang ở cửa sổ khác, thì xuống 30. Sau 3 phút xuống 15. Đi tàu, có tàu, có cảnh hiếm đang chuyển động (trừ dải Ngân Hà) hay đang quay video thì vẫn giữ 60. Đo trên M1 Pro, cửa sổ 1512 × 860, cả máy: 60 hình/giây tốn 32,8 W, 15 hình/giây 20,4 W, ngừng vẽ 17,3 W. Thứ gì mới cần mượt khi không ai chạm thì thêm vào `special` trong `main.ts`.
 - **Đứng yên:** tắt Chuyển động và không ai chạm vào thì `rest` ngừng vẽ. Thứ gì đổi hình mà không qua chuột, phím hay camera thì phải gọi `rest.wake()`.
 - **Shader:** mọi shader được gửi đi dựng song song lúc mở trang, dựng xong hết mới vẽ khung hình đầu ([prepare.ts](../src/render/prepare.ts)). Dùng tới một shader chưa xong thì cả trang đứng chờ nó. Vật trong cảnh do `draw.warm()` lo, vật thêm vào sau phải đưa vào `extras`. Lượt vẽ phủ cả ảnh thì tạo bằng `screenPass()`, thứ chỉ vẽ một lần lúc mở trang thì bọc trong `whenReady()`. Đừng bật tắt `visible` của đèn, vì số đèn đổi thì mọi shader phải dựng lại.
 - **Chia nhỏ việc nặng:** lượt vẽ nặng lặp nhiều lần trong một khung hình thì gọi `breathe()` sau mỗi lần. Card điện thoại bỏ dở một khối việc quá dài mà không báo lỗi. Các ảnh ghi cùng lúc bị trống theo, làm nhà đen, mất nắng và biển loang từng mảng (gặp trên Samsung Xclipse 530). Máy tính không bị nên phải thử trên điện thoại thật.
@@ -282,6 +284,8 @@ Thay cho lớp sáng trời đều của Three.js trên nhà, cây và thuyền.
 - Mưa sao băng toả ra từ một điểm **trong khung hình** (`RADIANT`): gần điểm đó vệt ngắn, xa thì dài. Rơi song song thì lại giống mưa. Đêm đó mây dạt đi, trời nhiều sao và có Ngân Hà mờ phía sau (`BEHIND`).
 - Mỗi trận mưa có **một tông màu riêng** (`THEMES`), không trùng trận trước. Đừng trộn nhiều màu trong một trận: rối mắt và không giống thật. Vòng tròn đồng tâm trong nhiều ảnh trên mạng là vệt sao do phơi sáng lâu, không phải sao băng.
 - Mưa bóng mây có nắng nên hạt mưa lấp lánh và có cầu vồng.
+- **Chớp trong cơn giông** có ba kiểu, tỉ lệ nằm ở `VEINS` và `BOLT` trong [weather.ts](../src/environment/weather.ts): phần lớn chỉ loé sáng, khoảng 30% có tia nhì nhằng dưới mây, 4% đánh xuống biển (khoảng 5 cơn giông mới gặp một lần). [lightningShape.ts](../src/environment/lightningShape.ts) lo hình dáng và nhịp sáng, [lightning.ts](../src/environment/lightning.ts) vẽ. Nhánh tắt trước, thân tia sét loé lại một lần. Đừng cho chớp nhanh hơn: quá 3 lần mỗi giây dễ gây co giật cho người nhạy cảm với ánh sáng.
+- **Cầu vồng** ([rainbow.ts](../src/environment/rainbow.ts)) cần nắng và hạt mưa cùng lúc: mây phải hé (`SUN_OUT`) thì mới hiện dần, rồi mờ đi khi cơn mưa ra xa. Một ngày chỉ dài 10 phút nên nếu bám theo mặt trời thì nó chìm xuống biển trước mắt người chơi. Vì vậy nó đứng yên ở chỗ đã hiện ra (`bowSun`), nút **Ngắm** cũng nhìn về chỗ đó.
 
 **Mưa và tuyết**
 
@@ -445,6 +449,7 @@ Tất cả tạo bằng Web Audio, không có file âm thanh.
 - **Chữ:** mỗi ngôn ngữ một bảng trong `words.ts`, thiếu bản dịch thì TypeScript báo lỗi. Thẻ HTML lấy chữ qua `data-text`, `data-title`, `data-label`. Chữ phụ thuộc trạng thái thì bọc trong `translated()`.
 - **Esc:** thứ gì mở ra che lên phố thì đăng ký bằng `addLayer()`, không tự nghe phím Esc.
 - **Màn nhỏ:** bảng màu thu về màu đang chọn. Khoảng cách tới mép cộng thêm `--top`, `--bottom`… để chừa tai thỏ. Vùng chạm tối thiểu 44 × 44 px.
+- **Ngón tay:** [fingers.ts](../src/ui/fingers.ts) lo giữ để ngắm, kính lúp, rung, và chọn ô chiếm nhiều nhất dưới đầu ngón tay. Màn cảm ứng mở game gần hơn để ô đủ to, nút toàn cảnh vẫn thấy cả phố.
 - **Chụp ảnh:** phải gọi `take()` ngay sau khi vẽ xong khung hình, vì trình duyệt xoá canvas sau đó.
 - **Quay video:** chép khung hình bằng WebGL, vì canvas 2D làm game chậm đi một nửa. Ghi MP4, trình duyệt không ghi được thì ra WebM. Tab bị ẩn thì tạm dừng quay.
 

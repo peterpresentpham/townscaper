@@ -14,7 +14,7 @@
 ## How to play
 
 - Keys 1 to 4 pick a tool: houses, quays, canals, removing.
-- Click to add a storey, right-click to remove one. On a phone, tap to build.
+- Click to add a storey, right-click to remove one. On a phone, tap to build, or hold to aim first.
 - Drag to turn, right-drag or use two fingers to move, R swaps the two, scroll or pinch to zoom to where you point.
 - Without a mouse: arrow keys pick a cell, Enter builds, Delete removes, Shift and the arrow keys turn.
 - Ctrl or Cmd + Z undoes, with Shift it redoes.

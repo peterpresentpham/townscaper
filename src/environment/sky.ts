@@ -3,8 +3,10 @@ import { cloudlight, type Clouds } from './clouds';
 import { FIRM } from './cloudShape';
 import { highCloudsGLSL } from './highClouds';
 import type { Air } from './lighting';
+import { createLightning } from './lightning';
 import { createMeteors } from './meteors';
 import { createMilkyWay } from './milkyWay';
+import { createBowPlace } from './rainbow';
 import { chance, createNightSky, nightGLSL, type NightPlan } from './nightSky';
 import { airGLSL, cloudColourGLSL, cloudsGLSL, horizonGLSL } from './skyColour';
 import { facing } from './nightLens';
@@ -21,6 +23,8 @@ export function createSky(
   plan: NightPlan,
 ) {
   const nightSky = createNightSky(createMilkyWay(renderer, clouds.noise, plan.varied ? chance : undefined), plan);
+  const bow = createBowPlace(),
+    lightning = createLightning(scene, chance);
   const uniforms = {
     ...clouds.uniforms,
     ...clouds.high,
@@ -40,6 +44,8 @@ export function createSky(
     sunPower: { value: 1 },
     mist: { value: 0 },
     rainbow: { value: 0 },
+    bowSun: { value: bow.sun },
+    spark: { value: lightning.spark },
     sunDir: { value: new THREE.Vector3() },
     moonDir: { value: new THREE.Vector3() },
   };
@@ -59,6 +65,8 @@ export function createSky(
       varying vec3 sight;
       uniform sampler3D noise, domes;
       uniform float seconds, night, dusk, mist, rainbow, galaxy;
+      uniform vec3 bowSun;
+      uniform vec4 spark;
       uniform vec3 sunDir, moonDir;
       uniform vec2 cloudGrain;
       uniform mat4 inverseProjection;
@@ -132,14 +140,19 @@ export function createSky(
         col=mix(col,high.rgb,high.a*fair*smoothstep(.012,.075,h));
         col+=warm*lit*fair*low*(9.*smoothstep(.99930,.9997,sunFacing)+1.6*pow(facing,900.));
 
-        // Colours of the rainbow lie around the point opposite the sun.
-        float ring=(acos(clamp(dot(d,-sunDir),-1.,1.))-.66)/.07;
+        // Colours of the rainbow lie around the point opposite the sun, see rainbow.ts.
+        float ring=(acos(clamp(dot(d,-bowSun),-1.,1.))-.66)/.07;
         vec3 bow=max(vec3(0.),1.-abs(vec3(ring)-vec3(.82,.5,.2))*vec3(3.4,3.,3.4));
 
         if(solid>.001){
           float toLight=mix(sunFacing,dot(d,moonDir),night);
           vec3 cloud=cloudColour(c.rgb,solid,toLight,horizon,dusk,night);
           col=mix(col,cloud,solid);
+        }
+        // Lightning lights the clouds round it, most of all where they are thin.
+        if(spark.w>.002){
+          float off=acos(clamp(dot(d,spark.xyz),-1.,1.));
+          col+=vec3(.50,.56,.95)*spark.w*(.55*exp(-off*off*60.)+.22*exp(-off*off*9.))*(.35+.9*mix(.5,c.r,solid))*smoothstep(0.,.05,h);
         }
         col=sunbeams(col,d,h,warm,facing,low);
         col+=bow*rainbow*lit*.34*smoothstep(0.,.05,h);
@@ -167,11 +180,14 @@ export function createSky(
       return nightSky.galaxyTonight;
     },
     renewGalaxy: nightSky.renew,
+    /** Call when it flashes. */
+    strike: lightning.strike,
     /** The mirror of the sea draws the town alone. */
     show(on: boolean) {
       mesh.visible = on;
       stars.points.visible = on && uniforms.night.value > 0.01;
       meteors.show(on);
+      lightning.show(on);
     },
     update(time: number, air: Air) {
       const { day, weather, haze } = air;
@@ -182,14 +198,9 @@ export function createSky(
       renderer.getDrawingBufferSize(size);
       stars.update(size.y);
       const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect);
-      meteors.update(
-        THREE.MathUtils.clamp(time - last, 0, 0.1),
-        day.night,
-        weather.meteors,
-        facing(camera),
-        half,
-        size,
-      );
+      const passed = THREE.MathUtils.clamp(time - last, 0, 0.1);
+      meteors.update(passed, day.night, weather.meteors, facing(camera), half, size);
+      lightning.update(passed, facing(camera), half, size);
       last = time;
       veil.value = (1 - weather.overcast) * (1 - weather.mist);
       uniforms.seconds.value = time;
@@ -203,7 +214,7 @@ export function createSky(
       // Hardly any moonlight reaches the clouds on a Milky Way night.
       uniforms.sunPower.value = cloudlight(day.night) * (1 - 0.55 * nightSky.uniforms.galaxy.value);
       uniforms.mist.value = weather.mist;
-      uniforms.rainbow.value = weather.rainbow;
+      uniforms.rainbow.value = bow.update(passed, weather.rainbow, day.sun);
     },
   };
 }

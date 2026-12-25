@@ -3,6 +3,7 @@ import type { Bird } from '../birds/bird';
 import type { Pose } from '../cats/cat';
 import type { Town } from '../core/town';
 import type { NightEvent } from '../environment/forecast';
+import type { Flash } from '../environment/lightningShape';
 import type { WeatherKind } from '../environment/weather';
 import type { Materials } from '../render/kit';
 import { boats, cats, flowers, gulls, pots, train, trees } from './props';
@@ -22,8 +23,17 @@ export interface Spot {
   at: Point;
   /** About how wide or tall it is. */
   size: number;
-  /** For the sky: the camera, the time and the weather that show it. */
-  look?: { eye: Point; target: Point; hour: number; weather: WeatherKind; event?: NightEvent };
+  /** For the sky: the camera, the time and the weather that show it. `then` is weather that follows right away. */
+  look?: {
+    eye: Point;
+    target: Point;
+    hour: number;
+    weather: WeatherKind;
+    event?: NightEvent;
+    /** The only kind of lightning to be seen. */
+    flash?: Flash;
+    then?: WeatherKind;
+  };
   /** Seconds before or after the middle of the stop, for things of the moving train. */
   trip?: number;
   /** Seen from straight ahead instead of from above. */
@@ -69,5 +79,5 @@ export const CATEGORIES: Category[] = [
   { id: 'meo', title: 'Mèo', note: '4 bộ lông, 4 dáng', make: cats },
   { id: 'thuyen', title: 'Thuyền', note: '2 màu', make: boats },
   { id: 'tau', title: 'Tàu trên biển', note: 'Toa, khách, cột, nước bắn', make: train },
-  { id: 'troi', title: 'Trời và thời tiết', note: '10 cảnh', make: skies },
+  { id: 'troi', title: 'Trời và thời tiết', note: '16 cảnh', make: skies },
 ];

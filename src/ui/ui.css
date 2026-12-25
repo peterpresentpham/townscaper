@@ -25,6 +25,23 @@ canvas {
   height: 100%;
   display: block;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* What the finger covers, see fingers.ts. */
+canvas#lens {
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  width: 128px;
+  height: 128px;
+  border: 3px solid #fffaf0;
+  border-radius: 50%;
+  box-shadow: 0 6px 18px #14394355;
+  pointer-events: none;
+}
+canvas#lens[hidden] {
+  display: none;
 }
 .bar,
 #options {
@@ -511,6 +528,21 @@ svg {
     right: 50%;
     bottom: calc(12px + var(--bottom));
     translate: 50% 0;
+  }
+}
+/* A tap in the wrong place is taken back with the same thumb. */
+@media (pointer: coarse) and (max-width: 600px) and (min-height: 536px) {
+  :is(#undo, #redo) {
+    position: fixed;
+    right: calc(12px + var(--right));
+    background: #fffaf0ed;
+    box-shadow: 0 4px 14px #14394324;
+  }
+  #undo {
+    bottom: calc(76px + var(--bottom));
+  }
+  #redo {
+    bottom: calc(128px + var(--bottom));
   }
 }
 @media (max-height: 535px) {

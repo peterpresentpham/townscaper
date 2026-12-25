@@ -1,5 +1,6 @@
 import { DAY_LENGTH } from './daylight.ts';
 import type { NightEvent } from './forecast.ts';
+import { LOW_SUN } from './rainbow.ts';
 import type { Weather, WeatherKind } from './weather.ts';
 
 /** Things worth looking up for. When several come at once, the first of these is told. */
@@ -19,8 +20,6 @@ const STAYS = 25,
   WAITS = 60;
 /** How far a wonder has to have built up to count as here. */
 const SEEN = { aurora: 0.3, meteors: 0.3, galaxy: 0.35, rainbow: 0.25, snow: 0.3, storm: 0.5 };
-/** Height of the sun, as the y of its direction, between which its rainbow stands clear of the sea. */
-const LOW_SUN: [number, number] = [0.03, 0.5];
 
 export interface Outlook {
   hour: number;
@@ -51,7 +50,12 @@ export function wondersOf({ hour, at, auto, now, sun, galaxy }: Outlook): News[]
     meteors: clear && (today.event === 'meteors' || ahead.event === 'meteors'),
     // Northern lights have the sky to themselves. After midnight the Milky Way is no longer news.
     galaxy: clear && galaxy.tonight && ahead.event !== 'aurora' && hour > 12,
-    rainbow: auto && (bow(today.kind, today.kind, hour) || bow(today.kind, ahead.kind, soon)),
+    // The shower ends first. The bow follows once the clouds have parted.
+    rainbow:
+      auto &&
+      (bow(today.kind, today.kind, hour) ||
+        bow(today.kind, ahead.kind, soon) ||
+        bow(at(Math.max(0, hour - LEAD)).kind, today.kind, hour)),
     snow: auto && (today.kind === 'snow' || ahead.kind === 'snow'),
     storm: auto && (today.kind === 'storm' || ahead.kind === 'storm'),
   };

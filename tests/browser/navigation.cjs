@@ -153,6 +153,30 @@ const assert = require('node:assert/strict');
     const slid = await mobile.evaluate(() => ({ dir: pho.direction(), focus: pho.focus() }));
     assert.notDeepEqual(slid.focus, idle.focus);
     assert.ok(slid.dir.every((v, i) => Math.abs(v - idle.dir[i]) < 1e-6));
+    // A resting finger takes aim: the view stands still, and only lifting it builds.
+    await mobile.tap('#turn');
+    // The slide has pushed the houses off the narrow screen.
+    await mobile.keyboard.press('Home');
+    const [x, y] = await mobile.evaluate(() => pho.project(-4, 0, 1));
+    const lens = () => mobile.evaluate(() => !document.getElementById('lens').hidden);
+    await touch('touchStart', [x, y]);
+    await mobile.waitForFunction(() => !document.getElementById('lens').hidden);
+    const aimed = await mobile.evaluate(() => pho.camera());
+    await touch('touchMove', [x + 40, y + 30]);
+    await mobile.waitForTimeout(200);
+    const still = await mobile.evaluate(() => pho.camera());
+    assert.ok(still.every((v, i) => Math.abs(v - aimed[i]) < 0.05));
+    // A second finger calls it off.
+    await touch('touchStart', [x + 40, y + 30], [x + 120, y]);
+    await touch('touchEnd');
+    assert.equal(await lens(), false);
+    assert.equal(await mobile.isEnabled('#undo'), false);
+    await touch('touchStart', [x, y]);
+    await mobile.waitForFunction(() => !document.getElementById('lens').hidden);
+    await touch('touchEnd');
+    assert.equal(await lens(), false);
+    await mobile.tap('#undo');
+    assert.equal(mobile.url(), savedTouch);
     // Two fingers move the view while painting, without leaving paint behind.
     await mobile.tap('#road');
     await touch('touchStart', [150, 430], [240, 430]);

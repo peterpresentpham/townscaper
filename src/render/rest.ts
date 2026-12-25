@@ -2,11 +2,23 @@ import * as THREE from 'three';
 
 /** Frames still drawn after the last change, long enough for new clouds to fade in. */
 const LINGER = 180;
-const SIGNS = ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'keyup', 'click', 'resize', 'focus'];
+/** Anything a player does. */
+export const SIGNS = [
+  'pointerdown',
+  'pointermove',
+  'pointerup',
+  'wheel',
+  'keydown',
+  'keyup',
+  'click',
+  'resize',
+  'focus',
+];
 
 /** Rounding makes a camera at rest tremble by far less than this, and no pixel can show it. */
 const TREMBLE = 1e-9;
-const same = (a: THREE.Matrix4, b: THREE.Matrix4) => a.elements.every((n, i) => Math.abs(n - b.elements[i]) < TREMBLE);
+export const same = (a: THREE.Matrix4, b: THREE.Matrix4) =>
+  a.elements.every((n, i) => Math.abs(n - b.elements[i]) < TREMBLE);
 
 /** With motion off, a picture that nobody touches stays the same. There is no need to draw it again. */
 export function createRest(camera: THREE.PerspectiveCamera) {
